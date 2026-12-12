@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+dist/
+*.exe
+*.user
+.vs/
+*.log
+node_modules/
+.wrangler/
+
+# Private: workspace secrets, keys and deployment ids (blank templates are committed instead)
+cloud/lanchat.cloud.json
+cloud/invite.txt
+cloud/.firebaserc
+cloud/files-worker/.dev.vars
+testing/test-workspace.json
+HANDOFF.md

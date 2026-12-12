@@ -1,0 +1,6 @@
+{
+  "name": "lanchat-files",
+  "private": true,
+  "description": "LanChat file store (Cloudflare Worker + R2 + D1)",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" }
+}

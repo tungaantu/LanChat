@@ -1,0 +1,23 @@
+﻿<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+
+    <!-- Version-info resource: shown in Explorer > Properties > Details.
+         A complete, honest version resource is one of the signals AV engines use. -->
+    <Version>1.2.0</Version>
+    <FileVersion>1.2.0.0</FileVersion>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <Company>Antu Tunga</Company>
+    <Product>LanChat Messenger</Product>
+    <Authors>Antu Tunga</Authors>
+    <Copyright>Copyright (c) 2026 Antu Tunga - github.com/tungaantu/LanChat</Copyright>
+    <Description>LanChat - serverless, end-to-end encrypted LAN messenger by Antu Tunga (https://github.com/tungaantu/LanChat)</Description>
+    <RepositoryUrl>https://github.com/tungaantu/LanChat</RepositoryUrl>
+    <NeutralLanguage>en-US</NeutralLanguage>
+  </PropertyGroup>
+</Project>

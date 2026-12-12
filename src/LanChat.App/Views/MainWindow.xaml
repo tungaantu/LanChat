@@ -1,0 +1,996 @@
+<Window x:Class="LanChat.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:h="clr-namespace:LanChat.App.Helpers"
+        xmlns:vm="clr-namespace:LanChat.App.ViewModels"
+        Title="LanChat" Width="1180" Height="760" MinWidth="600" MinHeight="460"
+        WindowStartupLocation="Manual" Style="{StaticResource WindowBase}"
+        Icon="/Assets/lanchat.ico" Background="{DynamicResource B.Window}">
+
+    <Window.TaskbarItemInfo>
+        <TaskbarItemInfo />
+    </Window.TaskbarItemInfo>
+
+    <Window.Resources>
+        <!-- buttons in the file card's action row -->
+        <Style x:Key="CardAction" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource B.PrimaryDark}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="Transparent" Padding="6,8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource B.IconHover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource B.IconPressed}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+
+        <!-- Date separator -->
+        <DataTemplate DataType="{x:Type vm:DateRowVM}">
+            <Border HorizontalAlignment="Center" Background="{DynamicResource B.Pill}" CornerRadius="7.5" Padding="12,5" Margin="0,12,0,4">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="1.5" ShadowDepth="1" Opacity="0.13" Direction="270" />
+                </Border.Effect>
+                <TextBlock Text="{Binding Label}" FontSize="12.5" Foreground="{DynamicResource B.PillText}" />
+            </Border>
+        </DataTemplate>
+
+        <!-- System notice (group events) -->
+        <DataTemplate DataType="{x:Type vm:SystemRowVM}">
+            <Border HorizontalAlignment="Center" Background="{DynamicResource B.Notice}" CornerRadius="7.5" Padding="12,5" Margin="60,6,60,2" MaxWidth="560">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="1.5" ShadowDepth="1" Opacity="0.10" Direction="270" />
+                </Border.Effect>
+                <TextBlock Text="{Binding Text}" FontSize="12.5" Foreground="{DynamicResource B.PillText}" TextWrapping="Wrap" TextAlignment="Center" />
+            </Border>
+        </DataTemplate>
+
+        <!-- Message bubble -->
+        <DataTemplate DataType="{x:Type vm:MessageVM}">
+            <Grid Margin="{Binding RowMargin}">
+                <StackPanel x:Name="col" HorizontalAlignment="Left" Margin="60,0,60,0"
+                            MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Frac}}">
+                    <Grid>
+                        <Path x:Name="tail" Data="M8,0 L0,0 L8,12 Z" Fill="{DynamicResource B.Incoming}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                              Margin="-8,0,0,0" Visibility="{Binding FirstInRun, Converter={StaticResource Vis}}" />
+                        <Border x:Name="bubble" Background="{DynamicResource B.Incoming}" CornerRadius="{Binding Corner}" Padding="7,5,7,6" MinWidth="70"
+                                MouseRightButtonUp="Bubble_RightClick" Tag="{Binding}">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="1.5" ShadowDepth="1" Opacity="0.13" Direction="270" />
+                            </Border.Effect>
+                            <StackPanel>
+                                <TextBlock Text="{Binding AuthorName}" Foreground="{Binding AuthorBrush}" FontWeight="SemiBold" FontSize="12.8"
+                                           Margin="2,0,0,3" Visibility="{Binding ShowSender, Converter={StaticResource Vis}}" />
+                                <StackPanel Orientation="Horizontal" Margin="2,0,0,3" Visibility="{Binding Forwarded, Converter={StaticResource Vis}}">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE72D;" FontSize="11" Foreground="{DynamicResource B.Muted}" />
+                                    <TextBlock Text=" Forwarded" FontStyle="Italic" FontSize="12.5" Foreground="{DynamicResource B.Muted}" />
+                                </StackPanel>
+
+                                <!-- quoted reply -->
+                                <Border x:Name="quote" Background="{DynamicResource B.Quote}" CornerRadius="6" Margin="0,1,0,5" Cursor="Hand"
+                                        MouseLeftButtonUp="Quote_Click" Tag="{Binding ReplyTo}"
+                                        Visibility="{Binding HasReply, Converter={StaticResource Vis}}">
+                                    <Grid>
+                                        <Border Width="4" HorizontalAlignment="Left" Background="{DynamicResource B.QuoteBar}" CornerRadius="6,0,0,6" />
+                                        <StackPanel Margin="12,6,10,7">
+                                            <TextBlock Text="{Binding ReplyAuthor}" Foreground="{DynamicResource B.QuoteAuthor}" FontWeight="SemiBold" FontSize="12.8" />
+                                            <TextBlock Text="{Binding ReplyText}" Foreground="{DynamicResource B.Text2}" FontSize="13"
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="38" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- image -->
+                                <Grid Visibility="{Binding IsImage, Converter={StaticResource Vis}}" Margin="-4,-2,-4,4" Cursor="Hand"
+                                      MouseLeftButtonUp="File_Click" Tag="{Binding}" HorizontalAlignment="Left">
+                                    <Rectangle Width="{Binding ImageWidth}" Height="{Binding ImageHeight}" RadiusX="6" RadiusY="6">
+                                        <Rectangle.Fill>
+                                            <ImageBrush ImageSource="{Binding Image}" Stretch="UniformToFill" />
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <Border Width="54" Height="54" CornerRadius="27" Background="#99000000"
+                                            Visibility="{Binding Complete, Converter={StaticResource InvVis}}">
+                                        <Grid>
+                                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE896;" Foreground="White" FontSize="20"
+                                                       Visibility="{Binding Downloading, Converter={StaticResource InvVis}}" />
+                                            <TextBlock Text="{Binding Progress, StringFormat={}{0:0}%}" Foreground="White" FontSize="13"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Visibility="{Binding Downloading, Converter={StaticResource Vis}}" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+
+                                <!-- document: card (click = built-in viewer) + action row (Open | Download / Open in Word…) -->
+                                <Border x:Name="doc" Visibility="{Binding IsDoc, Converter={StaticResource Vis}}" Background="{DynamicResource B.DocCard}"
+                                        CornerRadius="7" Margin="0,1,0,5" ClipToBounds="True"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource DocMin}}">
+                                    <StackPanel>
+                                        <Grid Margin="10,10,12,9" Cursor="Hand" Background="Transparent" MouseLeftButtonUp="File_Click" Tag="{Binding}"
+                                              ToolTip="{Binding OpenTip}" AutomationProperties.Name="{Binding FileName}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid Width="32" Height="40">
+                                                <Path Data="M0,3 A3,3 0 0 1 3,0 H22 L32,10 V37 A3,3 0 0 1 29,40 H3 A3,3 0 0 1 0,37 Z" Fill="{Binding FileBrush}" />
+                                                <Path Data="M22,0 V7 A3,3 0 0 0 25,10 H32 Z" Fill="#66FFFFFF" />
+                                                <TextBlock Text="{Binding FileExt}" Foreground="White" FontSize="9" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                                            </Grid>
+                                            <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding FileName}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding FileInfo}" FontSize="12" Foreground="{DynamicResource B.Text2}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <!-- transfer progress (incomplete files) -->
+                                        <ProgressBar Height="3" Margin="10,0,10,6" Value="{Binding Progress, Mode=OneWay}" Maximum="100"
+                                                     Visibility="{Binding ShowProgress, Converter={StaticResource Vis}}" />
+                                        <Border Height="1" Background="{DynamicResource B.Divider}" Opacity="0.9" />
+                                        <!-- complete: Open | Download  or  Open | Open in Excel -->
+                                        <Grid Visibility="{Binding Complete, Converter={StaticResource Vis}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" MinWidth="84" />
+                                                <ColumnDefinition Width="1" />
+                                                <ColumnDefinition />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Style="{StaticResource CardAction}" Click="FileOpen_Click" Tag="{Binding}" ToolTip="{Binding OpenTip}"
+                                                    AutomationProperties.Name="Open">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE8E5;" FontFamily="{StaticResource F.Icon}" FontSize="13" VerticalAlignment="Center" Margin="0,1,7,0" />
+                                                    <TextBlock Text="Open" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Border Grid.Column="1" Background="{DynamicResource B.Divider}" Margin="0,6" />
+                                            <Button Grid.Column="2" Style="{StaticResource CardAction}" Click="FileAction_Click" Tag="{Binding}"
+                                                    ToolTip="{Binding ActionTip}" AutomationProperties.Name="{Binding ActionLabel}">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding ActionGlyph}" FontFamily="{StaticResource F.Icon}" FontSize="13" VerticalAlignment="Center" Margin="0,1,6,0" />
+                                                    <TextBlock Text="{Binding ActionLabel}" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </Button>
+                                        </Grid>
+                                        <!-- incomplete: progress text or Download -->
+                                        <Grid Visibility="{Binding Complete, Converter={StaticResource InvVis}}">
+                                            <Button Style="{StaticResource CardAction}" Click="FileAction_Click" Tag="{Binding}"
+                                                    ToolTip="Download to the Downloads folder" AutomationProperties.Name="Download"
+                                                    Visibility="{Binding Downloading, Converter={StaticResource InvVis}}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE896;" FontFamily="{StaticResource F.Icon}" FontSize="13" VerticalAlignment="Center" Margin="0,1,7,0" />
+                                                    <TextBlock Text="Download" />
+                                                </StackPanel>
+                                            </Button>
+                                            <TextBlock Text="{Binding Progress, StringFormat=Downloading… {0:0}%}" FontSize="13" Foreground="{DynamicResource B.Text2}"
+                                                       HorizontalAlignment="Center" Margin="0,8"
+                                                       Visibility="{Binding Downloading, Converter={StaticResource Vis}}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- text + time/ticks overlay -->
+                                <Grid Margin="2,0,0,0">
+                                    <TextBlock x:Name="txt" TextWrapping="Wrap" FontSize="14.2" Foreground="{DynamicResource B.Text}"
+                                               h:RichText.Spacer="{Binding Spacer}" h:RichText.Text="{Binding Text}" AutomationProperties.Name="{Binding Text}"
+                                               Visibility="{Binding HasText, Converter={StaticResource Vis}}" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8,0,0,-3">
+                                        <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="{DynamicResource B.Text2}" />
+                                        <vm:TicksView Status="{Binding Status}" Margin="3,0,0,1" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <Border x:Name="react" Visibility="{Binding HasReactions, Converter={StaticResource Vis}}" HorizontalAlignment="Left"
+                            Background="{DynamicResource B.Pill}" CornerRadius="12" Padding="7,2" Margin="8,-3,8,0" BorderBrush="{DynamicResource B.Divider}" BorderThickness="1"
+                            ToolTip="{Binding ReactionsTooltip}">
+                        <TextBlock Text="{Binding ReactionsText}" FontFamily="{StaticResource F.Emoji}" FontSize="13" />
+                    </Border>
+                </StackPanel>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsMine}" Value="True">
+                    <Setter TargetName="col" Property="HorizontalAlignment" Value="Right" />
+                    <Setter TargetName="bubble" Property="Background" Value="{DynamicResource B.Outgoing}" />
+                    <Setter TargetName="tail" Property="Fill" Value="{DynamicResource B.Outgoing}" />
+                    <Setter TargetName="tail" Property="Data" Value="M0,0 L8,0 L0,12 Z" />
+                    <Setter TargetName="tail" Property="HorizontalAlignment" Value="Right" />
+                    <Setter TargetName="tail" Property="Margin" Value="0,0,-8,0" />
+                    <Setter TargetName="react" Property="HorizontalAlignment" Value="Right" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Deleted}" Value="True">
+                    <Setter TargetName="txt" Property="FontStyle" Value="Italic" />
+                    <Setter TargetName="txt" Property="Foreground" Value="{DynamicResource B.Muted}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="Root">
+        <Grid.LayoutTransform>
+            <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
+        </Grid.LayoutTransform>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="64" />
+            <ColumnDefinition x:Name="ListColumn" Width="380" MinWidth="270" MaxWidth="560" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ═══════════════ Nav rail ═══════════════ -->
+        <Border Background="{DynamicResource B.Rail}" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="0,10,0,12">
+                <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center">
+                    <Button x:Name="CloudIndicator" Style="{StaticResource RailButton}" Width="44" Height="40" Margin="0,0,0,4" Click="Cloud_Click"
+                            ToolTip="{Binding CloudTip}" AutomationProperties.Name="Internet sync status"
+                            Visibility="{Binding CloudVisible, Converter={StaticResource Vis}}">
+                        <Grid>
+                            <TextBlock x:Name="CloudGlyph" Text="&#xE753;" FontSize="20">
+                                <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                                    <Setter Property="Foreground" Value="{DynamicResource B.Muted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CloudOnline}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource B.Primary}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                            </TextBlock>
+                            <Ellipse Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-1"
+                                     Fill="#25D366" Stroke="{DynamicResource B.Surface}" StrokeThickness="1.5"
+                                     Visibility="{Binding CloudOnline, Converter={StaticResource Vis}}" />
+                        </Grid>
+                    </Button>
+                    <RadioButton Style="{StaticResource NavButton}" GroupName="nav" IsChecked="{Binding IsSettings}" Content="&#xE713;" ToolTip="Settings" AutomationProperties.Name="Settings" />
+                    <Button Style="{StaticResource RailButton}" Width="44" Height="44" Margin="0,6,0,0" Click="Profile_Click" ToolTip="Your profile">
+                        <h:AvatarView Width="32" Height="32" Source="{Binding MyAvatar}" Text="{Binding MyName}" Key="{Binding MyUid}" />
+                    </Button>
+                </StackPanel>
+                <StackPanel HorizontalAlignment="Center">
+                    <Grid>
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="nav" IsChecked="{Binding IsChats}" Content="&#xE8BD;" ToolTip="Chats" AutomationProperties.Name="Chats" />
+                        <Border Background="{DynamicResource B.Badge}" CornerRadius="10" MinWidth="20" Height="20" Padding="5,0" BorderBrush="{DynamicResource B.Surface}" BorderThickness="1.5"
+                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,-4,0" IsHitTestVisible="False"
+                                Visibility="{Binding TotalUnread, Converter={StaticResource Vis}}">
+                            <TextBlock Text="{Binding TotalUnread}" Foreground="{DynamicResource B.OnPrimary}" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+                    <RadioButton Style="{StaticResource NavButton}" GroupName="nav" IsChecked="{Binding IsUsers}" Content="&#xE716;" ToolTip="All users on this network" AutomationProperties.Name="All users" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ═══════════════ Left panel ═══════════════ -->
+        <Grid Grid.Column="1" Background="{DynamicResource B.Surface}" MouseRightButtonUp="LeftPanel_RightClick">
+
+            <!-- ── Chats ── -->
+            <DockPanel Visibility="{Binding IsChats, Converter={StaticResource Vis}}">
+                <Grid DockPanel.Dock="Top" Height="62" Margin="20,0,10,0">
+                    <TextBlock Text="Chats" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource IconButton}" Content="&#xE902;" ToolTip="New group" Click="NewGroup_Click" />
+                        <Button Style="{StaticResource IconButton}" Content="&#xE716;" ToolTip="New chat (pick from all users)" Click="Users_Click" />
+                    </StackPanel>
+                </Grid>
+                <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="Search chats" Margin="12,0,12,8"
+                         Text="{Binding ChatSearch, UpdateSourceTrigger=PropertyChanged}" />
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,2,12,8">
+                    <RadioButton Style="{StaticResource Chip}" GroupName="filter" Content="All" IsChecked="{Binding FilterAll}" />
+                    <RadioButton Style="{StaticResource Chip}" GroupName="filter" Content="Unread" IsChecked="{Binding FilterUnread}" />
+                    <RadioButton Style="{StaticResource Chip}" GroupName="filter" Content="Groups" IsChecked="{Binding FilterGroups}" />
+                </StackPanel>
+                <Grid>
+                    <ListBox x:Name="ChatList" ItemsSource="{Binding Chats}" SelectedItem="{Binding SelectedChat}" BorderThickness="0"
+                             ItemContainerStyle="{StaticResource ChatListItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ChatItemVM}">
+                                <Grid Height="72" Background="Transparent" MouseRightButtonUp="ChatItem_RightClick" Tag="{Binding}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="77" />
+                                        <ColumnDefinition />
+                                    </Grid.ColumnDefinitions>
+                                    <h:AvatarView Width="49" Height="49" Margin="13,0,15,0" Source="{Binding Avatar}" Text="{Binding Title}"
+                                                  Key="{Binding AvatarKey}" IsGroup="{Binding IsGroup}" Online="{Binding Online}" Remote="{Binding Remote}" />
+                                    <Border Grid.Column="1" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="0,0,15,0">
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition />
+                                                <RowDefinition />
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Title}" FontSize="16.5" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="time" Grid.Column="1" Text="{Binding Time}" FontSize="12" Margin="6,3,0,0"
+                                                       Foreground="{DynamicResource B.Text2}" />
+                                            <DockPanel Grid.Row="1" Margin="0,3,0,0">
+                                                <vm:TicksView Status="{Binding Status}" VerticalAlignment="Center" Margin="0,0,3,0" />
+                                                <TextBlock Text="{Binding Prefix}" FontSize="14" Foreground="{DynamicResource B.Text2}" />
+                                                <TextBlock Text="{Binding Preview}" FontSize="14" Foreground="{DynamicResource B.Text2}" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="6,3,0,0" VerticalAlignment="Center">
+                                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE74F;" FontSize="13" Foreground="{DynamicResource B.Muted}" Margin="4,0"
+                                                           Visibility="{Binding Muted, Converter={StaticResource Vis}}" />
+                                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE718;" FontSize="13" Foreground="{DynamicResource B.Muted}" Margin="4,0"
+                                                           Visibility="{Binding Pinned, Converter={StaticResource Vis}}" />
+                                                <Border Background="{DynamicResource B.Badge}" CornerRadius="10" MinWidth="20" Height="20" Padding="6,0"
+                                                        Visibility="{Binding HasUnread, Converter={StaticResource Vis}}">
+                                                    <TextBlock Text="{Binding Unread}" Foreground="{DynamicResource B.OnPrimary}" FontSize="12" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding HasUnread}" Value="True">
+                                        <Setter TargetName="time" Property="Foreground" Value="{DynamicResource B.Badge}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40"
+                                Visibility="{Binding Chats.Count, Converter={StaticResource InvVis}}">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;" FontSize="40" Foreground="{DynamicResource B.EmptyIcon}" />
+                        <TextBlock Text="No chats yet" FontSize="16" HorizontalAlignment="Center" Margin="0,14,0,6" />
+                        <TextBlock Text="Open All users to see everyone on your network and start a conversation."
+                                   Style="{StaticResource Hint}" TextAlignment="Center" />
+                        <Button Content="Show all users" Style="{StaticResource PrimaryButton}" Margin="0,18,0,0" HorizontalAlignment="Center" Click="Users_Click" />
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+
+            <!-- ── All users ── -->
+            <DockPanel Visibility="{Binding IsUsers, Converter={StaticResource Vis}}">
+                <StackPanel DockPanel.Dock="Top" Margin="20,12,12,10">
+                    <TextBlock Text="All users" FontSize="22" FontWeight="Bold" />
+                    <TextBlock FontSize="13" Foreground="{DynamicResource B.Text2}" Margin="0,2,0,0">
+                        <Run Text="{Binding OnlineCount, Mode=OneWay}" /><Run Text=" online · " /><Run Text="{Binding UserCount, Mode=OneWay}" /><Run Text=" known" />
+                    </TextBlock>
+                </StackPanel>
+                <TextBox DockPanel.Dock="Top" Style="{StaticResource SearchBox}" Tag="Search name, designation or IP" Margin="12,0,12,8"
+                         Text="{Binding UserSearch, UpdateSourceTrigger=PropertyChanged}" />
+                <CheckBox DockPanel.Dock="Top" Style="{StaticResource Switch}" Content="Show online only" FontSize="14" Margin="20,2,20,8"
+                          IsChecked="{Binding OnlineOnly}" />
+                <Grid>
+                    <ListBox ItemsSource="{Binding Users}" BorderThickness="0" ItemContainerStyle="{StaticResource ChatListItem}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:UserItemVM}">
+                                <Grid Height="72" Background="Transparent" MouseLeftButtonUp="UserItem_Click" MouseRightButtonUp="UserItem_RightClick" Tag="{Binding}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="77" />
+                                        <ColumnDefinition />
+                                    </Grid.ColumnDefinitions>
+                                    <h:AvatarView Width="49" Height="49" Margin="13,0,15,0" Source="{Binding Avatar}" Text="{Binding Name}"
+                                                  Key="{Binding Uid}" Online="{Binding Online}" Remote="{Binding Remote}" />
+                                    <Border Grid.Column="1" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="0,0,15,0">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Designation}" FontSize="12.5" Foreground="{DynamicResource B.Text2}"
+                                                           Margin="8,2,0,0" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+                                                <TextBlock Text="{Binding Name}" FontSize="16.5" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <TextBlock x:Name="st" Text="{Binding Status}" FontSize="13.5" Foreground="{DynamicResource B.Text2}"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Online}" Value="True">
+                                        <Setter TargetName="st" Property="Foreground" Value="{DynamicResource B.PrimaryDark}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Remote}" Value="True">
+                                        <Setter TargetName="st" Property="Foreground" Value="{DynamicResource B.Link}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="36"
+                                Visibility="{Binding Users.Count, Converter={StaticResource InvVis}}">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE968;" FontSize="40" Foreground="{DynamicResource B.EmptyIcon}" />
+                        <TextBlock Text="Looking for people on your network…" FontSize="16" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,14,0,6" />
+                        <TextBlock Style="{StaticResource Hint}" TextAlignment="Center"
+                                   Text="Colleagues appear here automatically when they open LanChat on the same Wi-Fi or LAN, or through the internet sync. On large networks with several subnets (e.g. 10.163.x.x), add one colleague's IP or your subnet in Settings → Network." />
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+
+            <!-- ── New group ── -->
+            <Grid Visibility="{Binding IsNewGroup, Converter={StaticResource Vis}}"><DockPanel DataContext="{Binding NewGroup}">
+                <Border DockPanel.Dock="Top" Background="{DynamicResource B.Primary}" Height="108">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="16,0,0,18">
+                        <Button Style="{StaticResource IconButton}" Foreground="{DynamicResource B.OnPrimary}" Content="&#xE72B;" Command="{Binding BackCommand}" />
+                        <TextBlock Text="New group" Foreground="{DynamicResource B.OnPrimary}" FontSize="19" FontWeight="SemiBold" Margin="18,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <!-- step 1: members -->
+                <Grid Visibility="{Binding IsStep1, Converter={StaticResource Vis}}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedText}" Margin="24,16,24,4" FontSize="13.5" Foreground="{DynamicResource B.Text2}" TextWrapping="Wrap" />
+                        <TextBox DockPanel.Dock="Top" Style="{StaticResource FieldBox}" Tag="Search people" AutomationProperties.Name="Search people" Margin="24,8,24,10"
+                                 Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
+                        <ListBox ItemsSource="{Binding Candidates}" BorderThickness="0" ItemContainerStyle="{StaticResource ChatListItem}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:PickVM}">
+                                    <Grid Height="64" Background="Transparent" MouseLeftButtonUp="Pick_Toggle" Tag="{Binding}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="56" />
+                                            <ColumnDefinition Width="66" />
+                                            <ColumnDefinition />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Style="{StaticResource GreenCheck}" IsChecked="{Binding IsChecked}" HorizontalAlignment="Center" />
+                                        <h:AvatarView Grid.Column="1" Width="44" Height="44" HorizontalAlignment="Left" Source="{Binding Avatar}"
+                                                      Text="{Binding Title}" Key="{Binding Id}" Online="{Binding Online}" />
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" FontSize="16" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Subtitle}" FontSize="13" Foreground="{DynamicResource B.Text2}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                    <Button Style="{StaticResource FabButton}" Content="&#xE72A;" Command="{Binding NextCommand}" ToolTip="Next" AutomationProperties.Name="Next"
+                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28"
+                            Visibility="{Binding SelectedCount, Converter={StaticResource Vis}}" />
+                </Grid>
+                <!-- step 2: details -->
+                <Grid Visibility="{Binding IsStep2, Converter={StaticResource Vis}}" Background="{DynamicResource B.Panel}">
+                    <StackPanel Background="{DynamicResource B.Surface}" VerticalAlignment="Top" Margin="0,0,0,0">
+                        <Grid Width="180" Height="180" Margin="0,28,0,10" Cursor="Hand" MouseLeftButtonUp="GroupIcon_Click">
+                            <Ellipse Fill="{DynamicResource B.AvatarBg}" />
+                            <h:AvatarView Width="180" Height="180" Source="{Binding Avatar}" IsGroup="True" />
+                            <StackPanel VerticalAlignment="Center" Visibility="{Binding Avatar, Converter={StaticResource InvVis}}">
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE722;" Foreground="White" FontSize="24" />
+                                <TextBlock Text="ADD GROUP ICON" Foreground="White" FontSize="11" HorizontalAlignment="Center" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBox Style="{StaticResource FieldBox}" Tag="Group name" AutomationProperties.Name="Group name" MaxLength="64" Margin="30,18,30,0"
+                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Style="{StaticResource FieldBox}" Tag="Description (optional)" MaxLength="500" Margin="30,22,30,26"
+                                 Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" />
+                    </StackPanel>
+                    <Button Style="{StaticResource FabButton}" Content="&#xE73E;" Command="{Binding CreateCommand}" ToolTip="Create group" AutomationProperties.Name="Create group"
+                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,40" />
+                </Grid>
+            </DockPanel></Grid>
+
+            <!-- ── Settings ── -->
+            <Grid Visibility="{Binding IsSettings, Converter={StaticResource Vis}}"><DockPanel DataContext="{Binding Settings}" Background="{DynamicResource B.Panel}">
+                <Border DockPanel.Dock="Top" Background="{DynamicResource B.Surface}" Height="62">
+                    <TextBlock Text="Settings" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Margin="20,0" />
+                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <!-- profile -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10">
+                            <Grid Width="150" Height="150" Margin="0,22,0,6" Cursor="Hand" MouseLeftButtonUp="SettingsPhoto_Click" ToolTip="Change photo">
+                                <Ellipse Fill="{DynamicResource B.AvatarBg}" />
+                                <h:AvatarView Width="150" Height="150" Source="{Binding Avatar}" Text="{Binding Name}" Key="{Binding MyId}" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button Content="Change photo" Style="{StaticResource LinkButton}" Padding="8,4" FontSize="13" Command="{Binding ChangePhotoCommand}" />
+                                <Button Content="Remove" Style="{StaticResource LinkButton}" Padding="8,4" FontSize="13" Command="{Binding RemovePhotoCommand}"
+                                        Visibility="{Binding Avatar, Converter={StaticResource Vis}}" />
+                            </StackPanel>
+                            <TextBlock Text="Your name" Style="{StaticResource SectionTitle}" Margin="28,14,28,0" />
+                            <TextBox Style="{StaticResource FieldBox}" Margin="28,4,28,0" MaxLength="64" AutomationProperties.Name="Your name" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="Designation" Style="{StaticResource SectionTitle}" Margin="28,16,28,0" />
+                            <TextBox Style="{StaticResource FieldBox}" Margin="28,4,28,0" MaxLength="80" Tag="Optional" AutomationProperties.Name="Designation"
+                                     Text="{Binding Designation, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button Content="Save profile" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right" Margin="28,16,28,18"
+                                    Padding="20,8" Command="{Binding SaveProfileCommand}" IsEnabled="{Binding ProfileDirty}" />
+                        </StackPanel>
+
+                        <!-- network -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10">
+                            <TextBlock Text="Network" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="This computer is reachable at:" Style="{StaticResource Hint}" Margin="24,0,24,4" />
+                            <ItemsControl ItemsSource="{Binding Addresses}" Margin="24,0,24,6">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="14" FontFamily="Consolas" Margin="0,2" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding Ports}" Style="{StaticResource Hint}" Margin="24,2,24,12" />
+                            <TextBlock Style="{StaticResource Hint}" Margin="24,0,24,8"
+                                       Text="People on the same subnet are found automatically. For routed networks (several subnets, e.g. 10.163.20.x and 10.163.21.x) add one colleague's IP, a computer name, or a subnet such as 10.163.21.0/24. Peers then share who they know, so one entry per subnet is enough." />
+                            <ItemsControl ItemsSource="{Binding ManualPeers}" Margin="24,0,16,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,1">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="12" Content="&#xE711;"
+                                                    ToolTip="Remove" Command="{Binding DataContext.RemovePeerCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}" />
+                                            <TextBlock Text="{Binding}" FontSize="14" FontFamily="Consolas" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <DockPanel Margin="24,6,20,18">
+                                <Button DockPanel.Dock="Right" Content="Add" Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="12,0,0,0"
+                                        Command="{Binding AddPeerCommand}" />
+                                <TextBox Style="{StaticResource FieldBox}" Tag="IP, IP:port, subnet/24 or PC name" AutomationProperties.Name="Add peer" Text="{Binding NewPeer, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
+                        </StackPanel>
+
+                        <!-- internet sync -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10">
+                            <TextBlock Text="Internet sync" Style="{StaticResource SectionTitle}" />
+                            <DockPanel Margin="24,0,24,4">
+                                <TextBlock Text="&#xE753;" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Top">
+                                    <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                                    <Setter Property="Foreground" Value="{DynamicResource B.Muted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CloudOnline}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource B.Primary}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                                </TextBlock>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding CloudHeadline}" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding CloudWorkspace}" Style="{StaticResource Hint}" Margin="0,1,0,0"
+                                               Visibility="{Binding CloudConfigured, Converter={StaticResource Vis}}" />
+                                    <TextBlock Text="{Binding CloudDetail}" Style="{StaticResource Hint}" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding CloudFiles}" Style="{StaticResource Hint}" Margin="0,4,0,0"
+                                               Visibility="{Binding CloudConfigured, Converter={StaticResource Vis}}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,10,24,4" IsChecked="{Binding CloudEnabled}"
+                                      Content="Sync through the internet when available" />
+                            <TextBlock Style="{StaticResource Hint}" Margin="24,0,60,8"
+                                       Text="The LAN is always used first. When this PC has internet it also works as a gateway: messages and files up to 25 MB for colleagues who are not on this LAN go to the internet sync, and messages waiting there for LAN colleagues without internet are handed to them here. Bigger files are sent LAN-to-LAN only. Everything stays end-to-end encrypted." />
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,4,24,8" IsChecked="{Binding CloudShareOnLan}"
+                                      Content="Share it with LanChat PCs on this LAN" />
+                            <StackPanel Orientation="Horizontal" Margin="16,0,16,4" Visibility="{Binding CloudConfigured, Converter={StaticResource Vis}}">
+                                <Button Content="Copy workspace code" Style="{StaticResource LinkButton}" Padding="8,4" Command="{Binding CopyInviteCommand}" />
+                                <Button Content="Leave workspace" Style="{StaticResource LinkButton}" Padding="8,4" Command="{Binding ResetWorkspaceCommand}"
+                                        ToolTip="Forget the pasted code (falls back to the workspace installed with the app, if any)" />
+                            </StackPanel>
+                            <DockPanel Margin="24,6,20,18">
+                                <Button DockPanel.Dock="Right" Content="Join" Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="12,0,0,0"
+                                        Command="{Binding JoinWorkspaceCommand}" />
+                                <TextBox Style="{StaticResource FieldBox}" Tag="Paste a workspace code (LCC1.…)" AutomationProperties.Name="Workspace code"
+                                         Text="{Binding CloudInviteInput, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
+                        </StackPanel>
+
+                        <!-- display -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10">
+                            <TextBlock Text="Display" Style="{StaticResource SectionTitle}" />
+                            <DockPanel Margin="24,0,24,4">
+                                <ComboBox DockPanel.Dock="Right" Width="210" ItemsSource="{Binding ZoomChoices}" SelectedIndex="{Binding ZoomIndex}"
+                                          AutomationProperties.Name="Zoom" FontSize="14" />
+                                <TextBlock Text="Size of text and layout" FontSize="15" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding ZoomHint}" Style="{StaticResource Hint}" Margin="24,2,24,10" />
+                            <TextBlock Text="Theme" FontSize="15" Margin="24,6,24,6" />
+                            <ItemsControl ItemsSource="{Binding Themes}" Margin="18,0,12,14" AutomationProperties.Name="Themes">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:ThemeCardVM}">
+                                        <Button Command="{Binding DataContext.ChooseThemeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding Key}" Cursor="Hand" Margin="6" ToolTip="{Binding Name}"
+                                                AutomationProperties.Name="{Binding Name}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <StackPanel Width="92">
+                                                        <Border x:Name="frame" Height="62" CornerRadius="8" BorderThickness="2" BorderBrush="{DynamicResource B.Border}"
+                                                                Background="{Binding Wallpaper}" ClipToBounds="True">
+                                                            <Grid>
+                                                                <Border Width="14" HorizontalAlignment="Left" Background="{Binding Rail}" CornerRadius="6,0,0,6" />
+                                                                <Border Height="12" VerticalAlignment="Top" Margin="14,0,0,0" Background="{Binding Panel}" CornerRadius="0,6,0,0" />
+                                                                <Border Width="38" Height="11" CornerRadius="4" Background="{Binding Incoming}" HorizontalAlignment="Left"
+                                                                        VerticalAlignment="Top" Margin="20,18,0,0" />
+                                                                <Border Width="42" Height="11" CornerRadius="4" Background="{Binding Outgoing}" HorizontalAlignment="Right"
+                                                                        VerticalAlignment="Top" Margin="0,33,6,0" />
+                                                                <Ellipse Width="12" Height="12" Fill="{Binding Primary}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,4" />
+                                                                <Border x:Name="tick" Width="18" Height="18" CornerRadius="9" Background="{Binding Primary}" HorizontalAlignment="Left"
+                                                                        VerticalAlignment="Bottom" Margin="18,0,0,4" Visibility="Collapsed">
+                                                                    <TextBlock Text="&#xE73E;" FontFamily="{StaticResource F.Icon}" FontSize="10" Foreground="White"
+                                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                </Border>
+                                                            </Grid>
+                                                        </Border>
+                                                        <TextBlock x:Name="name" Text="{Binding Name}" FontSize="12.5" HorizontalAlignment="Center" Margin="0,5,0,0"
+                                                                   Foreground="{DynamicResource B.Text2}" />
+                                                    </StackPanel>
+                                                    <ControlTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource B.Primary}" />
+                                                            <Setter TargetName="tick" Property="Visibility" Value="Visible" />
+                                                            <Setter TargetName="name" Property="Foreground" Value="{DynamicResource B.PrimaryDark}" />
+                                                            <Setter TargetName="name" Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="frame" Property="BorderBrush" Value="{DynamicResource B.Primary}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- delivery -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10">
+                            <TextBlock Text="Offline delivery" Style="{StaticResource SectionTitle}" />
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,4,24,4" IsChecked="{Binding HelpDeliver}"
+                                      Content="Help deliver messages to colleagues who are offline" />
+                            <TextBlock Style="{StaticResource Hint}" Margin="24,0,60,10"
+                                       Text="Holds small encrypted messages (max 50 MB, 30 days) until the recipient comes online. You can't read them." />
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,4,24,4" IsChecked="{Binding RelayMode}"
+                                      Content="Act as a relay for this network" />
+                            <TextBlock Style="{StaticResource Hint}" Margin="24,0,60,6"
+                                       Text="Recommended for one always-on office PC. Stores encrypted messages and files (up to 500 MB) for offline colleagues." />
+                            <TextBlock Text="{Binding RelayUsage}" Style="{StaticResource Hint}" Margin="24,0,24,16" />
+                        </StackPanel>
+
+                        <!-- privacy / notifications / files -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10">
+                            <TextBlock Text="Privacy &amp; notifications" Style="{StaticResource SectionTitle}" />
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,6" IsChecked="{Binding ReadReceipts}" Content="Send read receipts (blue ticks)" />
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,6" IsChecked="{Binding Popups}" Content="Show notifications" />
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,6" IsChecked="{Binding Sounds}" Content="Notification sound" />
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,6" IsChecked="{Binding CloseToTray}" Content="Keep running in the tray when closed" />
+                            <CheckBox Style="{StaticResource Switch}" Margin="24,6,24,10" IsChecked="{Binding StartWithWindows}" Content="Start LanChat when I sign in" />
+                            <DockPanel Margin="24,6,24,6">
+                                <TextBox DockPanel.Dock="Right" Style="{StaticResource FieldBox}" Width="60" TextAlignment="Right"
+                                         Text="{Binding AutoDownloadMB, UpdateSourceTrigger=LostFocus}" />
+                                <TextBlock Text="Auto-download files up to (MB)" FontSize="15" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Margin="24,6,24,6">
+                                <TextBox DockPanel.Dock="Right" Style="{StaticResource FieldBox}" Width="60" TextAlignment="Right"
+                                         Text="{Binding DeleteWindowHours, UpdateSourceTrigger=LostFocus}" />
+                                <TextBlock Text="Delete for everyone allowed within (hours, 0 = always)" FontSize="15" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <StackPanel Margin="24,10,20,18">
+                                <TextBlock Text="Downloads folder" FontSize="15" />
+                                <TextBlock Text="{Binding DownloadsDir}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Text="Files you download or save from chats go here, so you can open them later with any app." />
+                                <StackPanel Orientation="Horizontal" Margin="-8,4,0,0">
+                                    <Button Content="Open folder" Style="{StaticResource LinkButton}" Padding="8,4" Command="{Binding OpenDownloadFolderCommand}" />
+                                    <Button Content="Change…" Style="{StaticResource LinkButton}" Padding="8,4" Command="{Binding ChooseDownloadFolderCommand}" />
+                                    <Button Content="Use Downloads\LanChat" Style="{StaticResource LinkButton}" Padding="8,4" Command="{Binding ResetDownloadFolderCommand}"
+                                            Visibility="{Binding CustomDownloadFolder, Converter={StaticResource Vis}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- about -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,16">
+                            <TextBlock Text="About" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="{Binding Version}" FontSize="15" Margin="24,0" />
+                            <TextBlock Margin="24,8,24,0" FontSize="13.5" Foreground="{DynamicResource B.Text}" TextWrapping="Wrap">
+                                <Run Text="Developed by" Foreground="{DynamicResource B.Text2}" />
+                                <Run Text="Antu Tunga" FontWeight="SemiBold" />
+                            </TextBlock>
+                            <TextBlock Margin="24,2,24,2" FontSize="13.5" TextWrapping="Wrap">
+                                <Hyperlink NavigateUri="https://github.com/tungaantu/LanChat" RequestNavigate="Link_RequestNavigate"
+                                           Foreground="{DynamicResource B.Primary}">github.com/tungaantu/LanChat</Hyperlink>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource Hint}" Margin="24,6,24,6"
+                                       Text="Messages and files are end-to-end encrypted (ECDH P-256 + AES-256-GCM) and signed (ECDSA). On the LAN there is no server. The optional internet sync only stores encrypted data it cannot read." />
+                            <TextBlock Text="Your ID" Style="{StaticResource Hint}" Margin="24,6,24,0" />
+                            <TextBox Text="{Binding MyId, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="12" Margin="22,0,24,8" />
+                            <StackPanel Orientation="Horizontal" Margin="16,0,16,16">
+                                <Button Content="Open data folder" Style="{StaticResource LinkButton}" Padding="8,6" Command="{Binding OpenDataFolderCommand}" />
+                                <Button Content="Open logs" Style="{StaticResource LinkButton}" Padding="8,6" Command="{Binding OpenLogsCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel></Grid>
+        </Grid>
+
+        <GridSplitter x:Name="ListSplitter" Grid.Column="2" Width="4" Margin="-2,0" Background="Transparent" HorizontalAlignment="Stretch"
+                      ResizeBehavior="PreviousAndNext" DragCompleted="ListSplitter_DragCompleted" Panel.ZIndex="5" />
+        <Border Grid.Column="2" Width="1" Background="{DynamicResource B.Border}" IsHitTestVisible="False" />
+
+        <!-- ═══════════════ Conversation ═══════════════ -->
+        <Grid Grid.Column="3">
+            <!-- welcome -->
+            <Border Background="{DynamicResource B.Welcome}" Visibility="{Binding Current, Converter={StaticResource InvVis}}">
+                <Grid>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="540" Margin="30">
+                        <Image Source="{DynamicResource Logo}" Width="110" Height="110" />
+                        <TextBlock Text="LanChat for Windows" FontSize="32" FontWeight="Light" Foreground="{DynamicResource B.Title}" HorizontalAlignment="Center" Margin="0,26,0,12" />
+                        <TextBlock Style="{StaticResource Hint}" FontSize="14" TextAlignment="Center"
+                                   Text="Send and receive messages and files with everyone on your local network — over Wi-Fi or LAN cable, no internet needed. When a PC has internet, messages also sync with colleagues on other networks. Messages for colleagues who are offline are delivered when they come back." />
+                        <TextBlock Style="{StaticResource Hint}" TextAlignment="Center" Margin="0,14,0,0">
+                            <Run Text="You are online on " /><Run Text="{Binding NetworkSummary, Mode=OneWay}" FontWeight="SemiBold" />
+                        </TextBlock>
+                        <Button Content="Find people on the network" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,24,0,0" Click="Users_Click" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,34">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="12" Foreground="{DynamicResource B.Muted}" />
+                        <TextBlock Text="  Your personal messages are end-to-end encrypted" FontSize="13" Foreground="{DynamicResource B.Muted}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- chat -->
+            <DockPanel x:Name="ChatPane" DataContext="{Binding Current}" Visibility="{Binding Converter={StaticResource Vis}}">
+                <!-- header -->
+                <Border DockPanel.Dock="Top" Background="{DynamicResource B.Panel}" Height="60" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,0,1">
+                    <DockPanel Margin="16,0,10,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Style="{StaticResource IconButton}" Content="&#xE946;" ToolTip="Contact / group info" AutomationProperties.Name="Info" Click="Info_Click" />
+                            <Button x:Name="MoreButton" Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="Menu" AutomationProperties.Name="Menu" Click="ChatMenu_Click" />
+                        </StackPanel>
+                        <Grid Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Info_Click">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="56" />
+                                <ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <h:AvatarView Width="40" Height="40" HorizontalAlignment="Left" Source="{Binding Avatar}" Text="{Binding Title}"
+                                          Key="{Binding AvatarKey}" IsGroup="{Binding IsGroup}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" FontSize="16" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="sub" Text="{Binding Subtitle}" FontSize="13" Foreground="{DynamicResource B.Text2}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+
+                <!-- composer -->
+                <StackPanel DockPanel.Dock="Bottom" Background="{DynamicResource B.Panel}">
+                    <Border Visibility="{Binding HasUpdatedFile, Converter={StaticResource Vis}}" Background="{DynamicResource B.Banner}" Padding="16,8,10,8"
+                            BorderBrush="{DynamicResource B.BannerBorder}" BorderThickness="0,1,0,1">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="13" Width="32" Height="32"
+                                    ToolTip="Dismiss" AutomationProperties.Name="Dismiss" Command="{Binding DismissUpdatedFileCommand}" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="10,0,6,0"
+                                    Content="Send updated file" Command="{Binding SendUpdatedFileCommand}" />
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE70F;" FontSize="16" Margin="0,0,10,0" Foreground="{DynamicResource B.PrimaryDark}" />
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13.5">
+                                <Run Text="{Binding UpdatedFileName, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" was saved in another app. Send the new version to this chat?" />
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
+                    <Border Visibility="{Binding HasReplyOrEdit, Converter={StaticResource Vis}}" Padding="16,8,16,0">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="14" Command="{Binding CancelReplyEditCommand}" />
+                            <Border Background="{DynamicResource B.Quote}" CornerRadius="7" Margin="40,0,8,0">
+                                <Grid>
+                                    <Border Width="4" HorizontalAlignment="Left" Background="{DynamicResource B.QuoteBar}" CornerRadius="7,0,0,7" />
+                                    <StackPanel Margin="14,7,10,8">
+                                        <TextBlock Text="{Binding ReplyBarTitle}" Foreground="{DynamicResource B.QuoteAuthor}" FontWeight="SemiBold" FontSize="13" />
+                                        <TextBlock Text="{Binding ReplyBarText}" Foreground="{DynamicResource B.Text2}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Visibility="{Binding CanPost, Converter={StaticResource InvVis}}" Margin="16,20" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource B.Text2}" FontSize="14"
+                               Text="You can't send messages to this group because you're no longer a member." />
+                    <Grid Visibility="{Binding CanPost, Converter={StaticResource Vis}}" Margin="10,8,10,8" MinHeight="46">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="EmojiButton" Style="{StaticResource IconButton}" Content="&#xE76E;" FontSize="22" ToolTip="Emoji" AutomationProperties.Name="Emoji"
+                                VerticalAlignment="Bottom" Margin="0,0,0,3" Click="Emoji_Click" />
+                        <Button Grid.Column="1" Style="{StaticResource IconButton}" Content="&#xE723;" FontSize="20" ToolTip="Attach files (or drag &amp; drop, or paste)" AutomationProperties.Name="Attach"
+                                VerticalAlignment="Bottom" Margin="2,0,6,3" Command="{Binding AttachCommand}" />
+                        <TextBox x:Name="Composer" Grid.Column="2" Style="{StaticResource ComposerBox}" Tag="Type a message" AutomationProperties.Name="Message"
+                                 Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="Composer_KeyDown" MaxLength="65000" />
+                        <Button Grid.Column="3" Style="{StaticResource IconButton}" Content="&#xE724;" FontSize="20" ToolTip="Send (Enter)" AutomationProperties.Name="Send"
+                                VerticalAlignment="Bottom" Margin="6,0,0,3" Command="{Binding SendCommand}" />
+                        <Popup x:Name="EmojiPopup" PlacementTarget="{Binding ElementName=EmojiButton}" Placement="Top" StaysOpen="False"
+                               AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="-6">
+                            <Border Background="{DynamicResource B.Menu}" CornerRadius="8" Margin="8" BorderBrush="{DynamicResource B.Divider}" BorderThickness="1">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.2" />
+                                </Border.Effect>
+                                <ScrollViewer Width="372" Height="300" VerticalScrollBarVisibility="Auto">
+                                    <WrapPanel x:Name="EmojiPanel" Margin="8" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </StackPanel>
+
+                <!-- messages -->
+                <Grid x:Name="MessagesArea" Background="{DynamicResource B.Wallpaper}" AllowDrop="True" Drop="Messages_Drop" DragOver="Messages_DragOver"
+                      MouseRightButtonUp="MessagesArea_RightClick">
+                    <Rectangle Fill="{DynamicResource Wallpaper}" IsHitTestVisible="False" />
+                    <ListBox x:Name="MessagesList" ItemsSource="{Binding Rows}" Background="Transparent" BorderThickness="0"
+                             ItemContainerStyle="{StaticResource PlainItem}" Padding="0,6,0,10"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
+                             ScrollViewer.ScrollChanged="Messages_ScrollChanged" />
+                    <Button x:Name="ScrollDownButton" Width="42" Height="42" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,22,18"
+                            Click="ScrollDown_Click" Visibility="Collapsed" Cursor="Hand" ToolTip="Scroll to latest">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border CornerRadius="21" Background="{DynamicResource B.Pill}">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.25" />
+                                    </Border.Effect>
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE70D;" FontSize="16" />
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </DockPanel>
+        </Grid>
+
+        <!-- ═══════════════ Info drawer ═══════════════ -->
+        <Border x:Name="InfoDrawer" Grid.Column="4" Width="390" Background="{DynamicResource B.Panel}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1,0,0,0"
+                Visibility="{Binding InfoOpen, Converter={StaticResource Vis}}" Panel.ZIndex="10">
+            <DockPanel DataContext="{Binding Current}">
+                <Border DockPanel.Dock="Top" Background="{DynamicResource B.Surface}" Height="60">
+                    <StackPanel Orientation="Horizontal" Margin="14,0">
+                        <Button Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="14" Click="Info_Click" />
+                        <TextBlock Margin="16,0,0,0" FontSize="16" VerticalAlignment="Center" Text="{Binding InfoTitle}" />
+                    </StackPanel>
+                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <!-- identity -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10">
+                            <Grid Width="200" Height="200" Margin="0,28,0,16" Cursor="Hand" MouseLeftButtonUp="InfoAvatar_Click">
+                                <h:AvatarView Width="200" Height="200" Source="{Binding Avatar}" Text="{Binding Title}" Key="{Binding AvatarKey}" IsGroup="{Binding IsGroup}" />
+                            </Grid>
+                            <TextBlock Text="{Binding Title}" FontSize="24" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="24,0" />
+                            <TextBlock Text="{Binding Designation}" FontSize="15" Foreground="{DynamicResource B.Text2}" HorizontalAlignment="Center" Margin="24,4,24,0"
+                                       Visibility="{Binding Designation, Converter={StaticResource Vis}}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource B.Text2}" HorizontalAlignment="Center" Margin="24,4,24,0"
+                                       Visibility="{Binding IsGroup, Converter={StaticResource Vis}}">
+                                <Run Text="Group · " /><Run Text="{Binding MemberCount, Mode=OneWay}" /><Run Text=" members" />
+                            </TextBlock>
+                            <TextBlock Text="{Binding PeerIp}" FontSize="13" FontFamily="Consolas" Foreground="{DynamicResource B.Text2}" HorizontalAlignment="Center" Margin="0,6,0,0"
+                                       Visibility="{Binding PeerIp, Converter={StaticResource Vis}}" />
+                            <Button Content="Edit group info" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Padding="10,6" Margin="0,8,0,0"
+                                    Command="{Binding BeginEditInfoCommand}" Visibility="{Binding IsAdmin, Converter={StaticResource Vis}}" />
+                            <Border Height="18" />
+                        </StackPanel>
+
+                        <!-- group edit -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10" Visibility="{Binding EditingInfo, Converter={StaticResource Vis}}">
+                            <TextBlock Text="Group name" Style="{StaticResource SectionTitle}" />
+                            <TextBox Style="{StaticResource FieldBox}" Margin="24,0" MaxLength="64" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="Description" Style="{StaticResource SectionTitle}" />
+                            <TextBox Style="{StaticResource FieldBox}" Margin="24,0" MaxLength="500" TextWrapping="Wrap" AcceptsReturn="True"
+                                     Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button Content="Save" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right" Margin="24,14,24,16" Padding="20,7" Command="{Binding SaveInfoCommand}" />
+                        </StackPanel>
+
+                        <!-- description -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10" Visibility="{Binding Description, Converter={StaticResource Vis}}">
+                            <TextBlock Text="Description" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="{Binding Description}" FontSize="15" TextWrapping="Wrap" Margin="24,0,24,16" />
+                        </StackPanel>
+
+                        <!-- safety number (direct chats) -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10" Visibility="{Binding IsGroup, Converter={StaticResource InvVis}}">
+                            <TextBlock Text="Encryption" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Style="{StaticResource Hint}" Margin="24,0,24,8"
+                                       Text="Messages are end-to-end encrypted. To verify, compare this safety number with the one on your colleague's screen." />
+                            <TextBlock Text="{Binding SafetyNumber}" FontFamily="Consolas" FontSize="15" Margin="24,0,24,16" Foreground="{DynamicResource B.Text}" />
+                            <TextBlock Text="⚠ This contact's security key changed. Verify the safety number in person." Foreground="{DynamicResource B.Danger}"
+                                       FontSize="13" TextWrapping="Wrap" Margin="24,0,24,14" Visibility="{Binding KeyChanged, Converter={StaticResource Vis}}" />
+                        </StackPanel>
+
+                        <!-- members -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,10" Visibility="{Binding IsGroup, Converter={StaticResource Vis}}">
+                            <TextBlock Style="{StaticResource SectionTitle}">
+                                <Run Text="{Binding MemberCount, Mode=OneWay}" /><Run Text=" members" />
+                            </TextBlock>
+                            <Button Style="{StaticResource RowButton}" Command="{Binding AddMembersCommand}" Visibility="{Binding IsAdmin, Converter={StaticResource Vis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource B.Primary}">
+                                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE8FA;" Foreground="{DynamicResource B.OnPrimary}" FontSize="16" />
+                                    </Border>
+                                    <TextBlock Text="Add member" FontSize="16" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <ItemsControl ItemsSource="{Binding Members}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:MemberVM}">
+                                        <Grid Height="62" Background="{DynamicResource B.Surface}" Cursor="Hand" MouseLeftButtonUp="Member_Click" MouseRightButtonUp="Member_RightClick" Tag="{Binding}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="80" />
+                                                <ColumnDefinition />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <h:AvatarView Width="40" Height="40" Source="{Binding Avatar}" Text="{Binding Name}" Key="{Binding Uid}" Online="{Binding Online}" Remote="{Binding Remote}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Display}" FontSize="15.5" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Designation}" FontSize="13" Foreground="{DynamicResource B.Text2}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Border Grid.Column="2" Background="{DynamicResource B.ChipOn}" CornerRadius="4" Padding="6,2" Margin="0,0,20,0"
+                                                    VerticalAlignment="Center" Visibility="{Binding Admin, Converter={StaticResource Vis}}">
+                                                <TextBlock Text="Group admin" FontSize="11.5" Foreground="{DynamicResource B.PrimaryDark}" />
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- actions -->
+                        <StackPanel Background="{DynamicResource B.Surface}" Margin="0,0,0,20">
+                            <Button Style="{StaticResource RowButton}" Command="{Binding ToggleMuteCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE7ED;" Margin="0,0,20,0" />
+                                    <TextBlock Text="{Binding MuteText}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RowButton}" Command="{Binding ClearChatCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE894;" Margin="0,0,20,0" />
+                                    <TextBlock Text="Clear chat" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RowButton}" Command="{Binding ToggleBlockCommand}" Foreground="{DynamicResource B.Danger}"
+                                    Visibility="{Binding IsGroup, Converter={StaticResource InvVis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE8F8;" Foreground="{DynamicResource B.Danger}" Margin="0,0,20,0" />
+                                    <TextBlock Text="{Binding BlockText}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource RowButton}" Command="{Binding LeaveCommand}" Foreground="{DynamicResource B.Danger}"
+                                    Visibility="{Binding CanLeave, Converter={StaticResource Vis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE89B;" Foreground="{DynamicResource B.Danger}" Margin="0,0,20,0" />
+                                    <TextBlock Text="Exit group" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- ═══════════════ Toast (e.g. "Saved to Downloads\LanChat") ═══════════════ -->
+        <Border Grid.ColumnSpan="10" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,84" Panel.ZIndex="50"
+                Background="{DynamicResource B.Toast}" CornerRadius="8" Padding="16,10,8,10" MaxWidth="620"
+                Visibility="{Binding ToastVisible, Converter={StaticResource Vis}}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.3" />
+            </Border.Effect>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="12" Foreground="{DynamicResource B.ToastText}" Opacity="0.8"
+                        Content="&#xE711;" ToolTip="Close" AutomationProperties.Name="Close notice" Command="{Binding CloseToastCommand}" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Foreground="{DynamicResource B.Blue}" FontWeight="SemiBold" Padding="10,4" Margin="8,0,0,0"
+                        Content="{Binding ToastAction}" Command="{Binding RunToastActionCommand}"
+                        Visibility="{Binding ToastAction, Converter={StaticResource Vis}}" />
+                <TextBlock Text="{Binding ToastText}" Foreground="{DynamicResource B.ToastText}" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

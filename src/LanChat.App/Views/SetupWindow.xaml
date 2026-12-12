@@ -1,0 +1,55 @@
+<Window x:Class="LanChat.App.Views.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:h="clr-namespace:LanChat.App.Helpers"
+        Title="Welcome to LanChat" Width="560" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Style="{StaticResource WindowBase}"
+        Icon="/Assets/lanchat.ico" Background="{DynamicResource B.Panel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid x:Name="Root">
+        <Border Height="180" VerticalAlignment="Top" Background="{DynamicResource B.Primary}" />
+        <StackPanel Orientation="Horizontal" Margin="36,24,0,0" VerticalAlignment="Top">
+            <Image Source="{DynamicResource LogoWhite}" Width="34" Height="34" />
+            <TextBlock Text="LANCHAT" Foreground="{DynamicResource B.OnPrimary}" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Border Background="{DynamicResource B.Surface}" CornerRadius="4" Margin="36,84,36,30" Padding="40,26,40,20">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.15" />
+            </Border.Effect>
+            <StackPanel>
+                <TextBlock Text="Set up your profile" FontSize="26" FontWeight="Light" Foreground="{DynamicResource B.Title}" HorizontalAlignment="Center" />
+                <TextBlock Text="Everyone on your Wi-Fi or LAN running LanChat will see this name and photo."
+                           Style="{StaticResource Hint}" TextAlignment="Center" Margin="0,6,0,18" />
+
+                <Grid Width="120" Height="120" HorizontalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="Photo_Click"
+                      ToolTip="Add a profile photo (optional)">
+                    <Ellipse Fill="{DynamicResource B.AvatarBg}" />
+                    <h:AvatarView x:Name="AvatarPreview" Width="120" Height="120" Visibility="Collapsed" />
+                    <StackPanel x:Name="PhotoHint" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xE722;" Foreground="White" FontSize="24" />
+                        <TextBlock Text="ADD PROFILE&#x0a;PHOTO" Foreground="White" FontSize="10.5" HorizontalAlignment="Center" Margin="0,6,0,0" TextAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+                <Button x:Name="RemovePhoto" Content="Remove photo" Style="{StaticResource LinkButton}" HorizontalAlignment="Center"
+                        Padding="8,3" Margin="0,4,0,0" FontSize="12.5" Click="RemovePhoto_Click" Visibility="Hidden" />
+
+                <TextBlock Text="Your name" Foreground="{DynamicResource B.PrimaryDark}" FontSize="13" Margin="0,6,0,2" />
+                <TextBox x:Name="NameBox" Style="{StaticResource FieldBox}" Tag="e.g. Rahul Sharma" MaxLength="64"
+                         TextChanged="Field_Changed" />
+
+                <TextBlock Text="Designation (optional)" Foreground="{DynamicResource B.PrimaryDark}" FontSize="13" Margin="0,16,0,2" />
+                <TextBox x:Name="DesignationBox" Style="{StaticResource FieldBox}" Tag="e.g. Accounts Officer · Finance" MaxLength="80" />
+
+                <Button x:Name="StartButton" Content="Get started" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center"
+                        Margin="0,26,0,0" Padding="40,10" IsEnabled="False" Click="Start_Click" IsDefault="True" />
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="12" Foreground="{DynamicResource B.Text2}" />
+                    <TextBlock Text=" End-to-end encrypted · no server · no internet needed" FontSize="12" Foreground="{DynamicResource B.Text2}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+    </ScrollViewer>
+</Window>

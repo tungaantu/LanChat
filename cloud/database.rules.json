@@ -1,0 +1,40 @@
+{
+  "rules": {
+    // Nothing at the top level is readable or writable: nobody can list or enumerate workspaces.
+    ".read": false,
+    ".write": false,
+    "w": {
+      // A workspace lives under a 128-bit id derived from its secret (the invite code).
+      // Only PCs that hold the invite know the path; every value inside is additionally
+      // encrypted with a key derived from the same secret, and messages/files are end-to-end
+      // encrypted by LanChat before that.
+      "$ws": {
+        ".read": "$ws.matches(/^[0-9a-f]{32}$/)",
+        ".write": "$ws.matches(/^[0-9a-f]{32}$/)",
+        "in": {
+          "$uid": {
+            ".indexOn": ["t"],
+            "$item": {
+              "d": { ".validate": "newData.isString() && newData.val().length < 1500000" }
+            }
+          }
+        },
+        "blob": {
+          "$blob": {
+            "c": {
+              "$chunk": { ".validate": "newData.isString() && newData.val().length < 360000" }
+            }
+          }
+        },
+        "cfg": {
+          // Workspace settings: f = address of the file store (Cloudflare Worker in front of R2).
+          "f": { ".validate": "newData.isString() && newData.val().length < 200 && newData.val().beginsWith('https://')" },
+          "$setting": { ".validate": false }
+        },
+        "$other": {
+          ".validate": "$other.matches(/^(in|on|lan|bell|card|cv|av|blob|bneed|cfg)$/)"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  // LanChat file store: Worker + R2 bucket + D1 ledger. Deployed by ../setup-files.ps1.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "lanchat-files",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-22",
+  "workers_dev": true,
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "lanchat-files" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "lanchat-files", "database_id": "DATABASE_ID" }],
+  "vars": {
+    "QUOTA_BYTES": "5000000000",
+    "MAX_OBJECT_BYTES": "30000000",
+    "MAX_TTL_DAYS": "15",
+    "DAILY_PUTS": "20000",
+    "DAILY_GETS": "150000"
+  },
+  "triggers": { "crons": ["23 * * * *"] },
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}
