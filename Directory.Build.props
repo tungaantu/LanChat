@@ -9,9 +9,9 @@
 
     <!-- Version-info resource: shown in Explorer > Properties > Details.
          A complete, honest version resource is one of the signals AV engines use. -->
-    <Version>1.2.0</Version>
-    <FileVersion>1.2.0.0</FileVersion>
-    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <Version>1.3.0</Version>
+    <FileVersion>1.3.0.0</FileVersion>
+    <AssemblyVersion>1.3.0.0</AssemblyVersion>
     <Company>Antu Tunga</Company>
     <Product>LanChat Messenger</Product>
     <Authors>Antu Tunga</Authors>

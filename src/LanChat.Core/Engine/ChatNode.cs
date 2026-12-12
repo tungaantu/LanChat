@@ -111,12 +111,14 @@ public sealed partial class ChatNode : IDisposable
     public static bool HasIdentity(string dataDir) => File.Exists(IdentityPath(dataDir));
 
     /// <summary>First-run setup. Identity file is written last, so its existence means setup completed.</summary>
-    public void CreateProfile(string name, string? designation, byte[]? avatarJpeg)
+    public void CreateProfile(string name, string? designation, byte[]? avatarJpeg) => CreateProfile(name, designation, avatarJpeg, null, null);
+
+    public void CreateProfile(string name, string? designation, byte[]? avatarJpeg, string? empId, string? mobile)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Name is required");
         Me = Identity.Create();
         var hash = avatarJpeg is null ? null : Convert.ToHexStringLower(CryptoUtil.Sha256(avatarJpeg));
-        MyCard = ProfileCard.Create(Me, name, designation, hash, 1);
+        MyCard = SignCard(name, designation, hash, 1, empId, mobile);
         Db.UpsertCard(MyCard);
         Db.SetAvatar(Me.Uid, avatarJpeg, hash);
         SaveSettings();
@@ -148,12 +150,37 @@ public sealed partial class ChatNode : IDisposable
         _disc.Received += OnAnnouncement;
         _disc.Start();
         IsStarted = true;
+        RefreshCardIp();
         StartCloud();
         Bg.Run(MaintenanceLoop, "maintenance");
         Log.Info($"node {me.Uid[..8]} started (tcp {_cm.Port}, udp {Options.UdpPort})");
     }
 
     public void SaveSettings() => Db.SetMeta("settings", Json.Str(Settings));
+
+    // ───────────────────────── offices ─────────────────────────
+
+    private HashSet<string> _myOffices = [];
+    private long _myOfficesAt;
+
+    private string? MyPrimaryIp()
+    {
+        try { return Offices.Primary(Discovery.GetLocalAddresses().Select(a => a.Address.ToString())); }
+        catch { return null; }
+    }
+
+    /// <summary>The offices this PC is in (one per network it is on), refreshed every 30 s.</summary>
+    public IReadOnlySet<string> MyOffices()
+    {
+        var now = Ids.NowMs();
+        if (now - _myOfficesAt > 30_000)
+        {
+            try { _myOffices = Discovery.GetLocalAddresses().Select(a => Offices.Key(a.Address.ToString())).OfType<string>().ToHashSet(); }
+            catch { /* keep the last known */ }
+            _myOfficesAt = now;
+        }
+        return _myOffices;
+    }
 
     public void UpdateSettings(Action<Settings> change)
     {
@@ -166,15 +193,38 @@ public sealed partial class ChatNode : IDisposable
 
     public byte[]? MyAvatar => Db.GetPeer(MyUid)?.Avatar;
 
-    public void UpdateProfile(string name, string? designation, byte[]? avatarJpeg, bool avatarChanged)
+    public void UpdateProfile(string name, string? designation, byte[]? avatarJpeg, bool avatarChanged) =>
+        UpdateProfile(name, designation, avatarJpeg, avatarChanged, MyCard.EmpId, MyCard.Mobile);
+
+    public void UpdateProfile(string name, string? designation, byte[]? avatarJpeg, bool avatarChanged, string? empId, string? mobile)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Name is required");
         var hash = avatarChanged
             ? avatarJpeg is null ? null : Convert.ToHexStringLower(CryptoUtil.Sha256(avatarJpeg))
             : MyCard.AvatarHash;
-        MyCard = ProfileCard.Create(Me, name, designation, hash, MyCard.Ver + 1);
+        if (MyCard.EmpId is { } locked) empId = locked; // the employee ID can't be changed once set
+        MyCard = SignCard(name, designation, hash, MyCard.Ver + 1, empId, mobile);
         Db.UpsertCard(MyCard);
         if (avatarChanged) Db.SetAvatar(MyUid, avatarJpeg, hash);
+        PublishCard();
+    }
+
+    /// <summary>Re-signs the card when this PC's office address changed (new network, DHCP).</summary>
+    private void RefreshCardIp()
+    {
+        var ip = MyPrimaryIp();
+        if ((ip is null || ip == MyCard.Ip) && MyCard.Host == Environment.MachineName && MyCard.OsUser == Environment.UserName && MyCard.Since > 0) return;
+        MyCard = SignCard(MyCard.Name, MyCard.Designation, MyCard.AvatarHash, MyCard.Ver + 1, MyCard.EmpId, MyCard.Mobile);
+        Db.UpsertCard(MyCard);
+        PublishCard();
+    }
+
+    private ProfileCard SignCard(string name, string? designation, string? avatarHash, long ver, string? empId, string? mobile) =>
+        ProfileCard.Create(Me, name, designation, avatarHash, ver, empId, mobile, MyPrimaryIp() ?? MyCard?.Ip,
+            Environment.MachineName, Environment.UserName, MyCard?.Since is > 0 ? MyCard.Since : Ids.NowMs());
+
+    private void PublishCard()
+    {
         var resp = new ProfileRespFrame { Card = MyCard, Avatar = MyAvatar };
         foreach (var c in _cm?.All ?? []) c.Send(Ft.ProfileResp, resp);
         _disc?.AnnounceNow();
@@ -561,6 +611,8 @@ public sealed partial class ChatNode : IDisposable
                 UpdateCloudState();
 
                 if (_tick % 3 == 0) await RelayTick();
+                if (_tick % 5 == 0 && _hasEmpInvites) ResolveEmployeeInvites();
+                if (_tick % 60 == 30) { RefreshCardIp(); _hasEmpInvites = true; }
                 if (_tick % 6 == 0) RetryDownloads();
                 if (_tick % 12 == 0)
                 {

@@ -6,14 +6,29 @@ namespace LanChat.Core.Engine;
 
 public sealed partial class ChatNode
 {
-    public Task<string> CreateGroupAsync(string name, string? description, byte[]? avatar, IEnumerable<string> memberUids) => Task.Run(() =>
+    public Task<string> CreateGroupAsync(string name, string? description, byte[]? avatar, IEnumerable<string> memberUids) =>
+        CreateGroupAsync(name, description, avatar, memberUids, []);
+
+    /// <summary>
+    /// <paramref name="employeeIds"/>: people who haven't installed LanChat yet. Someone already known with that ID
+    /// is added now; the rest join automatically when a PC with that employee ID appears.
+    /// </summary>
+    public Task<string> CreateGroupAsync(string name, string? description, byte[]? avatar, IEnumerable<string> memberUids,
+        IEnumerable<string> employeeIds) => Task.Run(() =>
     {
+        var emp = employeeIds.Select(e => e.Trim()).Where(e => e.Length is > 0 and <= 32)
+            .DistinctBy(GroupState.NormEmp).ToList();
+        var byEmp = emp.Count == 0 ? [] : FindByEmployeeIds(emp);
+        memberUids = memberUids.Concat(byEmp.Values);
+        emp.RemoveAll(e => byEmp.ContainsKey(GroupState.NormEmp(e)));
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Group name is required");
         var conv = "g:" + Ids.NewId();
         var members = new List<GroupMemberEntry> { new() { Card = MyCard, Admin = true } };
         foreach (var uid in memberUids.Distinct().Where(u => u != MyUid))
             if (Db.GetCard(uid) is { } card) members.Add(new GroupMemberEntry { Card = card });
-        var state = new GroupState { Name = name.Trim(), Description = description, Avatar = avatar, Members = members };
+        var state = new GroupState { Name = name.Trim(), Description = description, Avatar = avatar, Members = members,
+            Pending = emp.Count > 0 ? emp : null };
+        if (emp.Count > 0) _hasEmpInvites = true;
         Db.EnsureConversation(conv, ConvKind.Group, null, Ids.NowMs());
         AuthorEvent(conv, EventKind.GroupCreate,
             new EventPayload { Name = state.Name, Description = description, Avatar = avatar, Snapshot = state },
@@ -33,6 +48,7 @@ public sealed partial class ChatNode
             var e = next.Find(uid);
             if (e is null) next.Members.Add(new GroupMemberEntry { Card = card });
             else { e.Active = true; e.Admin = false; e.RemovedTs = 0; e.Card = card; }
+            next.Resolve(card.EmpId);
         }
         if (cards.Count == 0) return;
         AuthorEvent(conv, EventKind.MemberAdd,
@@ -75,6 +91,48 @@ public sealed partial class ChatNode
             AvatarSet = avatarChanged ? true : null,
         });
     });
+
+    // ───────────── invites by employee ID ─────────────
+
+    private volatile bool _hasEmpInvites = true;
+
+    /// <summary>Known people (not me, not blocked) by normalised employee ID.</summary>
+    private Dictionary<string, string> FindByEmployeeIds(IEnumerable<string> ids)
+    {
+        var want = ids.Select(GroupState.NormEmp).ToHashSet();
+        var found = new Dictionary<string, List<string>>();
+        foreach (var p in Db.GetPeers())
+            if (p.Uid != MyUid && !p.Blocked && p.Card.EmpId is { } e && want.Contains(GroupState.NormEmp(e)) && p.Card.Verify() &&
+                !EmpStatus(p.Uid, e).Replaced)
+            {
+                var k = GroupState.NormEmp(e);
+                if (!found.TryGetValue(k, out var l)) found[k] = l = [];
+                l.Add(p.Uid);
+            }
+        // Two PCs claiming one employee ID: an admin has to pick the right one by hand.
+        foreach (var (k, l) in found.Where(f => f.Value.Count > 1)) Log.Warn($"employee ID {k} is used by {l.Count} PCs; not adding automatically");
+        return found.Where(f => f.Value.Count == 1).ToDictionary(f => f.Key, f => f.Value[0]);
+    }
+
+    /// <summary>Employee IDs still waiting to join this group.</summary>
+    public IReadOnlyList<string> PendingEmployeeIds(string conv) => DeriveGroup(conv)?.Pending ?? [];
+
+    /// <summary>Adds people whose employee ID a group I administer is waiting for.</summary>
+    private void ResolveEmployeeInvites()
+    {
+        var any = false;
+        foreach (var c in Db.GetConversations().Where(c => c.Kind == ConvKind.Group))
+        {
+            var st = DeriveGroup(c.Id);
+            if (st?.Pending is not { Count: > 0 } pending || !st.IsAdmin(MyUid)) continue;
+            any = true;
+            var found = FindByEmployeeIds(pending).Values.Where(u => !st.IsActive(u)).ToList();
+            if (found.Count == 0) continue;
+            Log.Info($"group {c.Id[..10]}: adding {found.Count} invited by employee ID");
+            AddMembersAsync(c.Id, found).Wait();
+        }
+        _hasEmpInvites = any;
+    }
 
     private GroupState RequireAdmin(string conv)
     {
@@ -127,6 +185,7 @@ public sealed partial class ChatNode
                         var e = st.Find(card.Uid);
                         if (e is null) st.Members.Add(new GroupMemberEntry { Card = card });
                         else { e.Active = true; e.Admin = false; e.RemovedTs = 0; if (card.Ver >= e.Card.Ver) e.Card = card; }
+                        st.Resolve(card.EmpId);
                     }
                     break;
                 case EventKind.MemberRemove when admin:

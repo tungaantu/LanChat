@@ -34,12 +34,29 @@
                 <Button x:Name="RemovePhoto" Content="Remove photo" Style="{StaticResource LinkButton}" HorizontalAlignment="Center"
                         Padding="8,3" Margin="0,4,0,0" FontSize="12.5" Click="RemovePhoto_Click" Visibility="Hidden" />
 
-                <TextBlock Text="Your name" Foreground="{DynamicResource B.PrimaryDark}" FontSize="13" Margin="0,6,0,2" />
+                <TextBlock Text="Your name *" Foreground="{DynamicResource B.PrimaryDark}" FontSize="13" Margin="0,6,0,2" />
                 <TextBox x:Name="NameBox" Style="{StaticResource FieldBox}" Tag="e.g. Rahul Sharma" MaxLength="64"
                          TextChanged="Field_Changed" />
 
                 <TextBlock Text="Designation (optional)" Foreground="{DynamicResource B.PrimaryDark}" FontSize="13" Margin="0,16,0,2" />
                 <TextBox x:Name="DesignationBox" Style="{StaticResource FieldBox}" Tag="e.g. Accounts Officer · Finance" MaxLength="80" />
+
+                <Grid Margin="0,16,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Employee ID *" Foreground="{DynamicResource B.PrimaryDark}" FontSize="13" Margin="0,0,0,2" />
+                        <TextBox x:Name="EmpIdBox" Style="{StaticResource FieldBox}" Tag="e.g. 9001234" MaxLength="32" AutomationProperties.Name="Employee ID"
+                                 TextChanged="Field_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Mobile (optional)" Foreground="{DynamicResource B.PrimaryDark}" FontSize="13" Margin="0,0,0,2" />
+                        <TextBox x:Name="MobileBox" Style="{StaticResource FieldBox}" Tag="e.g. 98765 43210" MaxLength="24" AutomationProperties.Name="Mobile" />
+                    </StackPanel>
+                </Grid>
 
                 <Button x:Name="StartButton" Content="Get started" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center"
                         Margin="0,26,0,0" Padding="40,10" IsEnabled="False" Click="Start_Click" IsDefault="True" />

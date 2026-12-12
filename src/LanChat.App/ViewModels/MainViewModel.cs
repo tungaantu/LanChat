@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -35,6 +35,14 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private ChatFilter _filter = ChatFilter.All;
     [ObservableProperty] private string _userSearch = "";
     [ObservableProperty] private bool _onlineOnly;
+    [ObservableProperty] private UserTab _usersTab = UserTab.Nearby;
+    [ObservableProperty] private int _nearbyCount;
+    [ObservableProperty] private int _internetCount;
+    [ObservableProperty] private int _otherCount;
+    [ObservableProperty] private string _usersHint = "";
+    [ObservableProperty] private string _myOfficeText = "";
+    [ObservableProperty] private UserItemVM? _selectedUser;
+    [ObservableProperty] private ImageSource? _profileAvatar;
     [ObservableProperty] private ChatItemVM? _selectedChat;
     [ObservableProperty] private ConversationVM? _current;
     [ObservableProperty] private bool _infoOpen;
@@ -97,6 +105,68 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnChatSearchChanged(string value) => RefreshChats();
     partial void OnUserSearchChanged(string value) => RefreshUsers();
     partial void OnOnlineOnlyChanged(bool value) => RefreshUsers();
+
+    public bool TabNearby { get => UsersTab == UserTab.Nearby; set { if (value) UsersTab = UserTab.Nearby; } }
+    public bool TabInternet { get => UsersTab == UserTab.Internet; set { if (value) UsersTab = UserTab.Internet; } }
+    public bool TabOther { get => UsersTab == UserTab.Other; set { if (value) UsersTab = UserTab.Other; } }
+
+    partial void OnUsersTabChanged(UserTab value)
+    {
+        OnPropertyChanged(nameof(TabNearby));
+        OnPropertyChanged(nameof(TabInternet));
+        OnPropertyChanged(nameof(TabOther));
+        RefreshUsers();
+    }
+
+    partial void OnSelectedUserChanged(UserItemVM? value) =>
+        ProfileAvatar = value is null ? null : Images.From(Node.GetPeer(value.Uid)?.Avatar, 240);
+
+    /// <summary>Accounts made before employee IDs were required: ask for one.</summary>
+    public void AskForEmployeeId()
+    {
+        if (Node.MyCard.EmpId is not null) return;
+        IsSettings = true;
+        Toast("Please add your employee ID to your profile. It's now required.");
+    }
+
+    /// <summary>Opens someone's full profile on the All users page.</summary>
+    public void ShowProfile(string uid)
+    {
+        if (uid == MyUid) { IsSettings = true; return; }
+        UserSearch = "";
+        Panel = SidePanel.Users;
+        if (_userVms.TryGetValue(uid, out var vm))
+        {
+            UsersTab = vm.Tab;
+            SelectedUser = vm;
+        }
+    }
+
+    [RelayCommand]
+    private void MessageSelected()
+    {
+        if (SelectedUser is { } u) OpenUserChat(u.Uid);
+    }
+
+    [RelayCommand]
+    private void CopyProfile()
+    {
+        if (SelectedUser is not { } u) return;
+        var lines = new List<string> { u.Name };
+        if (!string.IsNullOrEmpty(u.Designation)) lines.Add(u.Designation);
+        if (!string.IsNullOrEmpty(u.EmpId)) lines.Add("Employee ID: " + u.EmpId);
+        if (!string.IsNullOrEmpty(u.Mobile)) lines.Add("Mobile: " + u.Mobile);
+        if (!string.IsNullOrEmpty(u.Ip)) lines.Add("IP: " + u.Ip);
+        try { System.Windows.Clipboard.SetText(string.Join(Environment.NewLine, lines)); Toast("Profile copied"); } catch { /* clipboard busy */ }
+    }
+
+    [RelayCommand]
+    private void ToggleBlockSelected()
+    {
+        if (SelectedUser is not { } u) return;
+        SetBlocked(u, !u.Blocked);
+        RefreshUsers();
+    }
 
     public MainViewModel(ChatNode node)
     {
@@ -257,24 +327,44 @@ public sealed partial class MainViewModel : ObservableObject
         if (Current is not null && views.FirstOrDefault(v => v.Id == Current.Id) is { } cv) Current.UpdateHeader(cv);
     }
 
+    /// <summary>
+    /// Tabs: this network / internet / offline. Searching looks through everyone (name, designation, IP, employee ID,
+    /// mobile). People in this office (same 10.155.x.x network) come first; other offices follow, drawn lighter.
+    /// </summary>
     public void RefreshUsers()
     {
         var peers = Node.GetPeers();
         OnlineCount = peers.Count(p => p.Reach != PeerReach.Offline && !p.Blocked);
         if (Panel == SidePanel.Users) Node.RefreshCloudDirectory();
         UserCount = peers.Count;
-        var list = new List<UserItemVM>();
+        var offices = Node.MyOffices().Select(Offices.Label).ToList();
+        MyOfficeText = offices.Count == 0 ? "" : "Your office network: " + string.Join(", ", offices);
+        var search = UserSearch.Trim();
+        var matches = new List<UserItemVM>();
+        int nearby = 0, internet = 0, other = 0;
         foreach (var p in peers)
         {
             if (!_userVms.TryGetValue(p.Uid, out var vm)) _userVms[p.Uid] = vm = new UserItemVM(p.Uid);
             vm.Update(p);
-            if (OnlineOnly && p.Reach == PeerReach.Offline) continue;
-            if (UserSearch.Length > 0 && !p.Name.Contains(UserSearch, StringComparison.CurrentCultureIgnoreCase) &&
-                !(p.Designation?.Contains(UserSearch, StringComparison.CurrentCultureIgnoreCase) ?? false) &&
-                !(p.Ip?.Contains(UserSearch) ?? false)) continue;
-            list.Add(vm);
+            if (!p.Matches(search)) continue;
+            switch (vm.Tab)
+            {
+                case UserTab.Nearby: nearby++; break;
+                case UserTab.Internet: internet++; break;
+                default: other++; break;
+            }
+            if (search.Length == 0 && vm.Tab != UsersTab) continue;
+            matches.Add(vm);
         }
+        (NearbyCount, InternetCount, OtherCount) = (nearby, internet, other);
+        var list = matches.OrderByDescending(v => v.SameOffice).ThenBy(v => v.Blocked).ThenBy(v => v.Tab)
+            .ThenBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        for (var i = 0; i < list.Count; i++)
+            list[i].Header = i > 0 && list[i - 1].SameOffice == list[i].SameOffice ? null
+                : list[i].SameOffice ? "Your office · " + list[i].Office : "Other offices and networks";
         ListSync.Apply(Users, list);
+        UsersHint = search.Length == 0 ? "" : list.Count == 0 ? "No one matches" : $"{list.Count} found across all tabs";
+        if (SelectedUser is { } sel && Node.GetPeer(sel.Uid) is null) SelectedUser = null;
         NewGroup.RefreshCandidates();
     }
 
@@ -360,6 +450,12 @@ public sealed partial class SettingsVM(MainViewModel main) : ObservableObject
 
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _designation = "";
+    [ObservableProperty] private string _empId = "";
+    [ObservableProperty] private string _mobile = "";
+    [ObservableProperty] private string _officeText = "";
+    /// <summary>The employee ID is set and can no longer be changed.</summary>
+    [ObservableProperty] private bool _empIdLocked;
+    [ObservableProperty] private string? _empConflict;
     [ObservableProperty] private ImageSource? _avatar;
     [ObservableProperty] private bool _profileDirty;
     [ObservableProperty] private string _newPeer = "";
@@ -369,11 +465,21 @@ public sealed partial class SettingsVM(MainViewModel main) : ObservableObject
 
     partial void OnNameChanged(string value) => ProfileDirty = true;
     partial void OnDesignationChanged(string value) => ProfileDirty = true;
+    partial void OnEmpIdChanged(string value) => ProfileDirty = true;
+    partial void OnMobileChanged(string value) => ProfileDirty = true;
 
     public void Reload()
     {
         Name = Node.MyCard.Name;
         Designation = Node.MyCard.Designation ?? "";
+        EmpId = Node.MyCard.EmpId ?? "";
+        EmpIdLocked = Node.MyCard.EmpId is not null;
+        EmpConflict = Node.MyEmployeeIdConflict() is { } dup
+            ? $"⚠ Your employee ID is also used by {dup}. If that isn't you, tell your IT team. The ID can't be changed in LanChat." : null;
+        Mobile = Node.MyCard.Mobile ?? "";
+        var offices = Node.MyOffices().Select(Offices.Label).ToList();
+        OfficeText = offices.Count == 0 ? "Not on an office network" : string.Join(", ", offices) +
+            " — colleagues on this network are shown first, other offices lighter";
         _avatarBytes = Node.MyAvatar;
         _avatarChanged = false;
         Avatar = Images.From(_avatarBytes, 160);
@@ -594,12 +700,26 @@ public sealed partial class SettingsVM(MainViewModel main) : ObservableObject
         ProfileDirty = true;
     }
 
+    public static bool IsValidEmpId(string s) => EmpIds.Pattern().IsMatch(s);
+
     [RelayCommand]
     private void SaveProfile()
     {
         if (string.IsNullOrWhiteSpace(Name)) { MessageBox.Show("Name can't be empty.", "LanChat"); return; }
-        Node.UpdateProfile(Name.Trim(), Designation, _avatarBytes, _avatarChanged);
+        if (!EmpIdLocked)
+        {
+            var emp = EmpId.Trim();
+            if (emp.Length == 0) { MessageBox.Show("Employee ID is required.", "LanChat"); return; }
+            if (!IsValidEmpId(emp)) { MessageBox.Show("Use letters, digits and - _ / . only (up to 32) for the employee ID.", "LanChat"); return; }
+            if (MessageBox.Show($"Save employee ID \"{emp}\"?\n\nIt can't be changed later.", "Employee ID", MessageBoxButton.OKCancel,
+                    MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        }
+        if (Mobile.Trim().Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(Mobile.Trim(), @"^\+?[0-9][0-9 ()\-]{5,22}$"))
+        { MessageBox.Show("Enter the mobile number with digits only (a leading + and spaces are fine).", "LanChat"); return; }
+        Node.UpdateProfile(Name.Trim(), Designation, _avatarBytes, _avatarChanged, EmpId, Mobile);
         _avatarChanged = false;
+        EmpId = Node.MyCard.EmpId ?? "";
+        EmpIdLocked = Node.MyCard.EmpId is not null;
         ProfileDirty = false;
         main.RefreshMe();
     }
@@ -660,6 +780,12 @@ public sealed partial class SettingsVM(MainViewModel main) : ObservableObject
     private void Back() => main.Panel = SidePanel.Chats;
 }
 
+public static partial class EmpIds
+{
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._/\-]{0,31}$")]
+    public static partial System.Text.RegularExpressions.Regex Pattern();
+}
+
 public sealed partial class NewGroupVM(MainViewModel main) : ObservableObject
 {
     public ObservableCollection<PickVM> Candidates { get; } = [];
@@ -672,7 +798,15 @@ public sealed partial class NewGroupVM(MainViewModel main) : ObservableObject
     [ObservableProperty] private ImageSource? _avatar;
     [ObservableProperty] private string _selectedText = "";
     [ObservableProperty] private int _selectedCount;
+    /// <summary>Employee IDs of people not on LanChat yet (comma or line separated).</summary>
+    [ObservableProperty] private string _employeeIds = "";
     private byte[]? _avatarBytes;
+
+    partial void OnEmployeeIdsChanged(string value) => UpdateSelected();
+
+    public List<string> PendingIds => EmployeeIds
+        .Split([',', ';', '\n', '\r', '\t', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(s => s.Length <= 32).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     public bool IsStep1 => Step == 1;
     public bool IsStep2 => Step == 2;
@@ -687,13 +821,15 @@ public sealed partial class NewGroupVM(MainViewModel main) : ObservableObject
         Description = "";
         Avatar = null;
         _avatarBytes = null;
+        EmployeeIds = "";
         foreach (var p in _all.Values) p.IsChecked = false;
         RefreshCandidates();
     }
 
     public void RefreshCandidates()
     {
-        var peers = main.Node.GetPeers().Where(p => !p.Blocked).ToList();
+        var peers = main.Node.GetPeers().Where(p => !p.Blocked)
+            .OrderByDescending(p => p.SameOffice).ThenBy(p => p.Reach == PeerReach.Offline).ToList();
         var list = new List<PickVM>();
         foreach (var p in peers)
         {
@@ -701,15 +837,15 @@ public sealed partial class NewGroupVM(MainViewModel main) : ObservableObject
             {
                 vm = new PickVM
                 {
-                    Id = p.Uid, Title = p.Name, Subtitle = p.Designation, Avatar = Images.From(p.Avatar, 96), Online = p.Online,
-                    Remote = !p.Online && p.Reach is PeerReach.Internet or PeerReach.Office,
+                    Id = p.Uid, Title = p.Name, Avatar = Images.From(p.Avatar, 96), Online = p.Online,
+                    Subtitle = string.Join(" · ", new[] { p.Designation, p.EmpId is null ? null : "ID " + p.EmpId,
+                        p.SameOffice ? null : p.Office }.Where(s => !string.IsNullOrEmpty(s))),
+                    Remote = !p.Online && p.Reach is PeerReach.Internet or PeerReach.Office, Faded = !p.SameOffice,
                 };
                 vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PickVM.IsChecked)) UpdateSelected(); };
                 _all[p.Uid] = vm;
             }
-            if (Search.Length == 0 || p.Name.Contains(Search, StringComparison.CurrentCultureIgnoreCase) ||
-                (p.Designation?.Contains(Search, StringComparison.CurrentCultureIgnoreCase) ?? false))
-                list.Add(vm);
+            if (p.Matches(Search)) list.Add(vm);
         }
         ListSync.Apply(Candidates, list);
     }
@@ -717,14 +853,16 @@ public sealed partial class NewGroupVM(MainViewModel main) : ObservableObject
     private void UpdateSelected()
     {
         var sel = _all.Values.Where(v => v.IsChecked).ToList();
-        SelectedCount = sel.Count;
-        SelectedText = sel.Count == 0 ? "Select people to add" : string.Join(", ", sel.Select(s => s.Title));
+        var pending = PendingIds;
+        SelectedCount = sel.Count + pending.Count;
+        SelectedText = SelectedCount == 0 ? "Select people, or add employee IDs of colleagues who haven't installed LanChat yet"
+            : string.Join(", ", sel.Select(s => s.Title).Concat(pending.Select(p => "ID " + p)));
     }
 
     [RelayCommand]
     private void Next()
     {
-        if (SelectedCount == 0) { MessageBox.Show("Select at least one person.", "New group"); return; }
+        if (SelectedCount == 0) { MessageBox.Show("Select at least one person or add an employee ID.", "New group"); return; }
         Step = 2;
     }
 
@@ -755,9 +893,13 @@ public sealed partial class NewGroupVM(MainViewModel main) : ObservableObject
         try
         {
             var ids = _all.Values.Where(v => v.IsChecked).Select(v => v.Id).ToList();
-            var conv = await main.Node.CreateGroupAsync(Name.Trim(), string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(), _avatarBytes, ids);
+            var pending = PendingIds;
+            var conv = await main.Node.CreateGroupAsync(Name.Trim(), string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+                _avatarBytes, ids, pending);
             main.Panel = SidePanel.Chats;
             main.OpenConversation(conv);
+            var waiting = main.Node.PendingEmployeeIds(conv).Count;
+            if (waiting > 0) main.Toast($"{waiting} employee ID(s) will join automatically when they install LanChat");
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "LanChat"); }
     }

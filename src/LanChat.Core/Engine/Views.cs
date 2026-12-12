@@ -61,6 +61,30 @@ public sealed class PeerView
     public bool IsRelay { get; init; }
     public bool Blocked { get; init; }
     public bool KeyChanged { get; init; }
+    public string? EmpId { get; init; }
+    public string? Mobile { get; init; }
+    /// <summary>Same office as this PC (same network by address, e.g. 10.155.x.x).</summary>
+    public bool SameOffice { get; init; }
+    /// <summary>Short name of the peer's office network, e.g. "10.155.x.x"; null when unknown.</summary>
+    public string? Office { get; init; }
+    /// <summary>Computer name and Windows user (shown in the profile only).</summary>
+    public string? Host { get; init; }
+    public string? OsUser { get; init; }
+    /// <summary>Another account that is still in use claims the same employee ID: "Name (PC, IP)".</summary>
+    public string? DuplicateOf { get; init; }
+    /// <summary>An older PC of this employee ID, not seen since a newer PC registered the ID.</summary>
+    public bool Replaced { get; init; }
+
+    /// <summary>Search by name, designation, IP, employee ID or mobile.</summary>
+    public bool Matches(string q)
+    {
+        if (string.IsNullOrWhiteSpace(q)) return true;
+        q = q.Trim();
+        bool Has(string? s) => s?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false;
+        var digits = new string(q.Where(char.IsDigit).ToArray());
+        return Has(Name) || Has(Designation) || Has(Ip) || Has(EmpId) || Has(Mobile) ||
+               digits.Length >= 4 && Mobile is not null && new string(Mobile.Where(char.IsDigit).ToArray()).Contains(digits);
+    }
 }
 
 public sealed class ConversationView

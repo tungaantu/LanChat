@@ -67,7 +67,7 @@ public partial class MainWindow : Window
             if (e.PropertyName is nameof(MainViewModel.Zoom) or nameof(MainViewModel.InfoOpen))
                 Dispatcher.BeginInvoke(UpdateResponsive, DispatcherPriority.Loaded);
         };
-        Loaded += (_, _) => UpdateResponsive();
+        Loaded += (_, _) => { UpdateResponsive(); _vm.AskForEmployeeId(); };
     }
 
     // ───────────────────────── size, placement, zoom ─────────────────────────
@@ -391,9 +391,15 @@ public partial class MainWindow : Window
     private void SettingsPhoto_Click(object sender, MouseButtonEventArgs e) => _vm.Settings.ChangePhotoCommand.Execute(null);
     private void GroupIcon_Click(object sender, MouseButtonEventArgs e) => _vm.NewGroup.PickIconCommand.Execute(null);
 
-    private void UserItem_Click(object sender, MouseButtonEventArgs e)
+    /// <summary>Click shows the profile (list selection); double-click opens the chat.</summary>
+    private void UserItem_Down(object sender, MouseButtonEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is UserItemVM u) _vm.OpenUserChat(u.Uid);
+        if (e.ClickCount == 2 && (sender as FrameworkElement)?.Tag is UserItemVM u) { _vm.OpenUserChat(u.Uid); e.Handled = true; }
+    }
+
+    private void ViewProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm.Current?.PeerUid is { } uid) _vm.ShowProfile(uid);
     }
 
     private void Pick_Toggle(object sender, MouseButtonEventArgs e)
@@ -426,6 +432,7 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.Tag is not UserItemVM u) return;
         var menu = new ContextMenu();
         Add(menu, "Message", "\uE8BD", () => _vm.OpenUserChat(u.Uid));
+        Add(menu, "View profile", "\uE77B", () => _vm.SelectedUser = u);
         Add(menu, "Copy name", "\uE8C8", () => Clipboard.SetText(u.Name));
         menu.Items.Add(new Separator());
         Add(menu, u.Blocked ? "Unblock" : "Block", u.Blocked ? "\uE785" : "\uE8F8", () => { _vm.SetBlocked(u, !u.Blocked); _vm.RefreshUsers(); }, danger: !u.Blocked);
@@ -468,6 +475,7 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.Tag is not MemberVM m || m.IsMe || _vm.Current is not { } c) return;
         var menu = new ContextMenu();
         Add(menu, $"Message {m.Name}", "", () => c.MessageMember(m));
+        Add(menu, "View profile", "\uE77B", () => _vm.ShowProfile(m.Uid));
         if (c.IsAdmin)
         {
             Add(menu, m.Admin ? "Dismiss as admin" : "Make group admin", "", () => c.SetAdmin(m, !m.Admin));

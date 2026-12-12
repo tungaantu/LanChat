@@ -123,9 +123,32 @@ public sealed partial class ChatItemVM(string id) : ObservableObject
     }
 }
 
+/// <summary>All users tabs: this network, online through the internet, offline / out of reach.</summary>
+public enum UserTab { Nearby, Internet, Other }
+
 public sealed partial class UserItemVM(string uid) : ObservableObject
 {
     public string Uid { get; } = uid;
+    [ObservableProperty] private string? _empId;
+    [ObservableProperty] private string? _mobile;
+    [ObservableProperty] private string? _ip;
+    [ObservableProperty] private string? _office;
+    [ObservableProperty] private bool _sameOffice;
+    /// <summary>Not in this office: drawn lighter.</summary>
+    [ObservableProperty] private bool _faded;
+    /// <summary>"Your office · 10.155.x.x" / "Other offices": section header shown above this row.</summary>
+    [ObservableProperty] private string? _header;
+    [ObservableProperty] private string _officeText = "";
+    [ObservableProperty] private string _connection = "";
+    [ObservableProperty] private string _lastSeenText = "";
+    [ObservableProperty] private string? _host;
+    [ObservableProperty] private string? _osUser;
+    /// <summary>Warning: another PC still uses this employee ID.</summary>
+    [ObservableProperty] private string? _dupText;
+    /// <summary>Note: an old PC of someone who has moved to a new one.</summary>
+    [ObservableProperty] private string? _replacedText;
+    [ObservableProperty] private bool _isDuplicate;
+    public UserTab Tab { get; private set; }
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string? _designation;
     [ObservableProperty] private ImageSource? _avatar;
@@ -146,6 +169,30 @@ public sealed partial class UserItemVM(string uid) : ObservableObject
         Remote = !p.Online && p.Reach is PeerReach.Internet or PeerReach.Office;
         Blocked = p.Blocked;
         IsRelay = p.IsRelay;
+        EmpId = p.EmpId;
+        Mobile = p.Mobile;
+        Ip = p.Ip;
+        Office = p.Office;
+        SameOffice = p.SameOffice;
+        Faded = !p.SameOffice || p.Replaced;
+        Host = p.Host;
+        OsUser = p.OsUser;
+        IsDuplicate = p.DuplicateOf is not null;
+        DupText = p.DuplicateOf is null ? null
+            : $"Employee ID {p.EmpId} is also used by {p.DuplicateOf}. LanChat can't tell which PC is genuine, so confirm with the person before sharing anything private.";
+        ReplacedText = p.Replaced
+            ? "Old PC: this employee now uses LanChat on a newer PC with the same employee ID. Message the new account instead." : null;
+        OfficeText = p.SameOffice ? "Your office" : p.Office ?? "";
+        Tab = p.Reach switch { PeerReach.Lan => UserTab.Nearby, PeerReach.Internet or PeerReach.Office => UserTab.Internet, _ => UserTab.Other };
+        Connection = p.Reach switch
+        {
+            PeerReach.Lan => "Online on this network",
+            PeerReach.Internet => "Online through the internet",
+            PeerReach.Office => "Online through another office's internet gateway",
+            _ => "Offline or out of reach",
+        };
+        if (p.Replaced) Tab = UserTab.Other;
+        LastSeenText = p.Reach != PeerReach.Offline ? "Online now" : Fmt.LastSeen(p.LastSeen);
         var state = p.Reach switch
         {
             PeerReach.Lan => "Online" + (string.IsNullOrEmpty(p.Ip) ? "" : " · " + p.Ip),
@@ -153,7 +200,10 @@ public sealed partial class UserItemVM(string uid) : ObservableObject
             PeerReach.Office => "Online · another office network",
             _ => Fmt.LastSeen(p.LastSeen) + (string.IsNullOrEmpty(p.Ip) ? "" : " · " + p.Ip),
         };
-        Status = p.Blocked ? "Blocked" : state + (p.IsGateway ? " · internet gateway" : "") + (p.IsRelay ? " · relay" : "");
+        Status = p.Blocked ? "Blocked"
+            : p.Replaced ? "Old PC · replaced by a newer PC"
+            : p.DuplicateOf is not null ? "⚠ Same employee ID as " + p.DuplicateOf
+            : state + (p.IsGateway ? " · internet gateway" : "") + (p.IsRelay ? " · relay" : "");
     }
 }
 
@@ -185,6 +235,8 @@ public sealed partial class PickVM : ObservableObject
     /// <summary>What the avatar's colour comes from: the person's id, so it matches the chat list.</summary>
     public string? AvatarKey { get; init; }
     public string ColorKey => AvatarKey ?? Id;
+    /// <summary>Another office (shown lighter than colleagues in this office).</summary>
+    public bool Faded { get; init; }
     [ObservableProperty] private bool _isChecked;
     public override string ToString() => Title;
 }

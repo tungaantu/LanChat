@@ -219,6 +219,11 @@ public sealed partial class ConversationVM : ObservableObject
 
     [ObservableProperty] private string _title = "";
     [ObservableProperty] private string _subtitle = "";
+    [ObservableProperty] private string? _peerEmpId;
+    [ObservableProperty] private string? _peerMobile;
+    [ObservableProperty] private string? _peerOffice;
+    /// <summary>Employee IDs invited to this group who haven't joined LanChat yet.</summary>
+    [ObservableProperty] private string? _pendingText;
     [ObservableProperty] private ImageSource? _avatar;
     [ObservableProperty] private bool _online;
     [ObservableProperty] private string _draft = "";
@@ -331,6 +336,9 @@ public sealed partial class ConversationVM : ObservableObject
         {
             Blocked = peer.Blocked;
             PeerIp = peer.Ip;
+            PeerEmpId = peer.EmpId is null ? null : "Employee ID: " + peer.EmpId;
+            PeerMobile = peer.Mobile is null ? null : "Mobile: " + peer.Mobile;
+            PeerOffice = peer.SameOffice ? "Your office" : peer.Office is null ? null : "Office network " + peer.Office;
             KeyChanged = peer.KeyChanged;
             SafetyNumber ??= Node.SafetyNumberWith(p);
         }
@@ -367,6 +375,9 @@ public sealed partial class ConversationVM : ObservableObject
         }).ToList();
         Members.Clear();
         foreach (var m in list) Members.Add(m);
+        var pending = Node.PendingEmployeeIds(Id);
+        PendingText = pending.Count == 0 ? null : "Waiting to join (employee ID): " + string.Join(", ", pending) +
+            ". They are added automatically when they install LanChat and enter this ID in Settings.";
     }
 
     public void ShowTyping(string uid)

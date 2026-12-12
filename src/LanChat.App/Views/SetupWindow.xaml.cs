@@ -30,7 +30,7 @@ public partial class SetupWindow : Window
 
     private void Field_Changed(object sender, TextChangedEventArgs e)
     {
-        StartButton.IsEnabled = NameBox.Text.Trim().Length > 0;
+        StartButton.IsEnabled = NameBox.Text.Trim().Length > 0 && EmpIdBox.Text.Trim().Length > 0;
         if (_avatar is null) AvatarPreview.Text = NameBox.Text;
         AvatarPreview.Key = NameBox.Text;
     }
@@ -66,10 +66,18 @@ public partial class SetupWindow : Window
     private void Start_Click(object sender, RoutedEventArgs e)
     {
         var name = NameBox.Text.Trim();
-        if (name.Length == 0) return;
+        var emp = EmpIdBox.Text.Trim();
+        if (name.Length == 0 || emp.Length == 0) return;
+        if (!ViewModels.SettingsVM.IsValidEmpId(emp))
+        {
+            MessageBox.Show(this, "Use letters, digits and - _ / . only (up to 32) for the employee ID.", "LanChat", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (MessageBox.Show(this, $"Your employee ID is \"{emp}\".\n\nIt can't be changed later. Continue?", "Employee ID",
+                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         try
         {
-            _node.CreateProfile(name, DesignationBox.Text, _avatar);
+            _node.CreateProfile(name, DesignationBox.Text, _avatar, EmpIdBox.Text, MobileBox.Text);
             DialogResult = true;
         }
         catch (Exception ex)

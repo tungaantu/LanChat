@@ -1,9 +1,9 @@
-﻿; Inno Setup 6 script for LanChat. Built by build/release.ps1 (or: ISCC /DAppVersion=1.2.0 /DSourceDir=..\dist\LanChat LanChat.iss)
+﻿; Inno Setup 6 script for LanChat. Built by build/release.ps1 (or: ISCC /DAppVersion=1.3.0 /DSourceDir=..\dist\LanChat LanChat.iss)
 ; Plain, transparent installer: no bundled offers, no services, no drivers. Per-user install by default (no admin needed);
 ; an administrator install additionally adds a Windows Firewall rule limited to Private/Domain networks.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.3.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\LanChat"
@@ -69,4 +69,20 @@ Filename: "{app}\LanChat.exe"; Description: "{cm:LaunchProgram,LanChat}"; Flags:
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LanChat"" program=""{app}\LanChat.exe"""; \
   Flags: runhidden; Check: IsAdminInstallMode; RunOnceId: "LanChatFirewall"
 
-; User data (%LOCALAPPDATA%\LanChat: profile keys, messages, files) is intentionally kept on uninstall.
+; User data (%LOCALAPPDATA%\LanChat: account keys, messages, settings) is kept unless the user chooses to delete it,
+; so a reinstall or upgrade keeps the same account. Files saved to Downloads\LanChat are never touched.
+
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
+    if MsgBox('Also delete your LanChat account, messages and settings from this PC?' + #13#10 + #13#10 +
+              'Choose Yes for a fresh start: next time LanChat asks for your name and employee ID again.' + #13#10 +
+              'Choose No to keep everything for a reinstall or upgrade.' + #13#10 + #13#10 +
+              'Files you downloaded stay in Downloads\LanChat either way.',
+              mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    begin
+      DelTree(ExpandConstant('{localappdata}\LanChat'), True, True, True);
+      RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'LanChat');
+    end;
+end;

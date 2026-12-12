@@ -8,8 +8,8 @@
 [![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](#-build-from-source)
 [![UI](https://img.shields.io/badge/UI-WPF-00A884?style=for-the-badge)](#-features)
 [![Encryption](https://img.shields.io/badge/E2E-AES--256--GCM-success?style=for-the-badge&logo=letsencrypt&logoColor=white)](#-security)
-[![Tests](https://img.shields.io/badge/tests-58%20passing-brightgreen?style=for-the-badge)](#-build-from-source)
-[![Version](https://img.shields.io/badge/version-1.2.0-orange?style=for-the-badge)](#-whats-new-in-120)
+[![Tests](https://img.shields.io/badge/tests-62%20passing-brightgreen?style=for-the-badge)](#-build-from-source)
+[![Version](https://img.shields.io/badge/version-1.3.0-orange?style=for-the-badge)](#-whats-new-in-130)
 
 **Chat, share files and edit documents with everyone on your Wi-Fi or LAN — no server, no internet, no accounts.**<br/>
 When some PCs have internet, an optional sync links separate offices and people working from home.
@@ -88,6 +88,16 @@ and high-DPI laptops (Ctrl + / Ctrl − / Ctrl 0 zoom). No admin rights at runti
 </td>
 </tr>
 </table>
+
+### 🆕 What's new in 1.3.0
+
+- **Offices by IP** — PCs on your network (e.g. `10.155.x.x`) are "Your office": listed first and highlighted; other offices (`10.163.x.x`, …) are listed after them, drawn lighter.
+- **Employee ID (required) & mobile** — set once at first start; the employee ID can't be changed later. Search anyone by name, designation, IP, employee ID or mobile.
+- **All users, rebuilt** — three tabs (*This network* · *Internet* · *Offline & other networks*) and a full profile panel: photo, designation, employee ID, mobile, IP, office, computer name and Windows user, with Message / Copy details / Block.
+- **Invite by employee ID** — create a group with people who haven't installed LanChat yet; they join automatically when they install it and enter that employee ID.
+- **One employee ID, several PCs** — an old PC replaced by a new one is marked *Old PC*; two PCs in use with the same ID are both flagged *Duplicate employee ID*, and groups never pick one of them automatically.
+- **Full-width pages** — All users, New group and Settings use the whole window.
+- **Clean uninstall** — the uninstaller can also delete the account, messages and settings for a fresh start.
 
 ### 🆕 What's new in 1.2.0
 
@@ -188,7 +198,12 @@ Settings › Display › Theme — applied instantly to every open window and re
 
 ## 📦 Install
 
-Build the installer with `./build/release.ps1` (see [Build from source](#-build-from-source)), then run
+**Download:** grab `LanChat-Setup-<version>.exe` from [Releases](https://github.com/tungaantu/LanChat/releases/latest).
+The published installer is **LAN-only** — it contains no internet-sync workspace, so it works PC-to-PC on your
+office network out of the box. To add internet sync, set up your own workspace ([below](#set-up-your-own-workspace))
+and paste its code in Settings › Internet sync, or build an installer that includes it.
+
+Or build the installer yourself with `./build/release.ps1` (see [Build from source](#-build-from-source)), then run
 `dist\LanChat-Setup-<version>.exe` on each PC — or copy the `dist\LanChat` folder anywhere and run `LanChat.exe`.
 
 - Installs **per user** by default, so no admin rights are needed. Choose "Install for all users" to also get a

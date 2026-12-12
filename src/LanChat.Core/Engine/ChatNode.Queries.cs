@@ -8,12 +8,22 @@ namespace LanChat.Core.Engine;
 /// <summary>Read-side projections for the UI.</summary>
 public sealed partial class ChatNode
 {
-    private PeerView ToView(PeerRow p) => new()
+    private PeerView ToView(PeerRow p)
+    {
+        var ip = _rt.TryGetValue(p.Uid, out var rt2) && rt2.Ip.Length > 0 ? rt2.Ip : p.Card.Ip ?? p.Ip;
+        var office = Offices.Key(ip);
+        var dup = EmpStatus(p.Uid, p.Card.EmpId);
+        return ToView(p, ip, office, office is not null && MyOffices().Contains(office), dup.Replaced, dup.Others);
+    }
+
+    private PeerView ToView(PeerRow p, string? ip, string? office, bool sameOffice, bool replaced, string? dupOf) => new()
     {
         Uid = p.Uid, Name = p.Card.Name, Designation = p.Card.Designation, Avatar = p.Avatar,
+        EmpId = p.Card.EmpId, Mobile = p.Card.Mobile, Office = office is null ? null : Offices.Label(office), SameOffice = sameOffice,
+        Host = p.Card.Host, OsUser = p.Card.OsUser, Replaced = replaced, DuplicateOf = dupOf,
         Online = IsOnline(p.Uid), Reach = ReachOf(p.Uid), IsGateway = IsOnline(p.Uid) && (FlagsOf(p.Uid) & (int)PeerFlags.Cloud) != 0,
         LastSeen = LastSeenOf(p),
-        Ip = _rt.TryGetValue(p.Uid, out var rt2) && rt2.Ip.Length > 0 ? rt2.Ip : p.Ip,
+        Ip = ip,
         IsRelay = (FlagsOf(p.Uid) & (int)PeerFlags.Relay) != 0, Blocked = p.Blocked, KeyChanged = p.KeyChanged,
     };
 
@@ -31,10 +41,63 @@ public sealed partial class ChatNode
         return Math.Min(t, Ids.NowMs());
     }
 
-    public IReadOnlyList<PeerView> GetPeers() =>
-        Db.GetPeers().Where(p => p.Uid != MyUid).Select(ToView)
+    public IReadOnlyList<PeerView> GetPeers()
+    {
+        var rows = Db.GetPeers();
+        BuildEmpIndex(rows);
+        return rows.Where(p => p.Uid != MyUid).Select(ToView)
             .OrderByDescending(p => p.Online).ThenByDescending(p => p.Reach != PeerReach.Offline)
             .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    // ───────────── one employee ID, several PCs ─────────────
+
+    private sealed record EmpEntry(string Uid, string Name, string? Host, string? Ip, long Since, long LastSeen, bool Active);
+
+    private volatile Dictionary<string, List<EmpEntry>> _empIndex = [];
+    private long _empIndexAt;
+
+    /// <summary>Accounts by employee ID (me included). Rebuilt with every full peer list, at most every 30 s otherwise.</summary>
+    private void BuildEmpIndex(IReadOnlyList<PeerRow>? rows = null)
+    {
+        rows ??= Db.GetPeers();
+        var idx = new Dictionary<string, List<EmpEntry>>();
+        foreach (var p in rows)
+        {
+            var card = p.Uid == MyUid ? MyCard : p.Card;
+            if (card.EmpId is not { } e || p.Blocked && p.Uid != MyUid) continue;
+            var me = p.Uid == MyUid;
+            var entry = new EmpEntry(p.Uid, card.Name, card.Host, card.Ip, card.Since,
+                me ? Ids.NowMs() : LastSeenOf(p), me || ReachOf(p.Uid) != PeerReach.Offline);
+            var key = GroupState.NormEmp(e);
+            if (!idx.TryGetValue(key, out var list)) idx[key] = list = [];
+            list.Add(entry);
+        }
+        _empIndex = idx;
+        _empIndexAt = Ids.NowMs();
+    }
+
+    /// <summary>
+    /// An account is <b>replaced</b> when it is offline and hasn't been seen since a newer account with the same
+    /// employee ID was created (the person moved to a new PC). Two or more accounts that aren't replaced are a
+    /// <b>conflict</b>: LanChat can't tell which is genuine, so both are flagged.
+    /// </summary>
+    private (bool Replaced, string? Others) EmpStatus(string uid, string? empId)
+    {
+        if (empId is null) return (false, null);
+        if (Ids.NowMs() - _empIndexAt > 30_000) BuildEmpIndex();
+        if (!_empIndex.TryGetValue(GroupState.NormEmp(empId), out var list) || list.Count < 2) return (false, null);
+        static bool IsReplaced(EmpEntry x, List<EmpEntry> all) =>
+            !x.Active && all.Any(y => y.Uid != x.Uid && y.Since > x.Since && x.LastSeen < y.Since);
+        if (list.FirstOrDefault(x => x.Uid == uid) is not { } self) return (false, null);
+        if (IsReplaced(self, list)) return (true, null);
+        var others = list.Where(x => x.Uid != uid && !IsReplaced(x, list)).ToList();
+        return (false, others.Count == 0 ? null : string.Join(", ", others.Select(o =>
+            (o.Uid == MyUid ? "you" : o.Name) + " (" + string.Join(", ", new[] { o.Host, o.Ip }.Where(s => !string.IsNullOrEmpty(s))) + ")")));
+    }
+
+    /// <summary>Other accounts still using my employee ID ("Name (PC, IP)"), or null.</summary>
+    public string? MyEmployeeIdConflict() => EmpStatus(MyUid, MyCard.EmpId).Others;
 
     public PeerView? GetPeer(string uid) => Db.GetPeer(uid) is { } p ? ToView(p) : null;
 
