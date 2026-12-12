@@ -1,4 +1,4 @@
-﻿﻿<#
+﻿<#
 .SYNOPSIS
   Builds a release of LanChat: publish -> (optional) sign -> Defender scan -> checksums -> (optional) installer.
 
